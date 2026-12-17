@@ -19,6 +19,11 @@ class ClaudeCodeCallFailed(Exception):
     """Any other failure of the CLI call."""
 
 
+class ClaudeCodeSafeguardRefusal(ClaudeCodeCallFailed):
+    """The model's safeguards refused this message ("API Error: ... safeguards flagged this message ..."). Deterministic for the
+    same content, so callers record it as a rejection (parse_status REFUSED_BY_MODEL_SAFEGUARDS) and never retry it."""
+
+
 @dataclass
 class ClaudeCodeReply:
     reply_text: str
@@ -35,6 +40,8 @@ class ClaudeCodeReply:
 
 
 NEUTRAL_SYSTEM_PROMPT = "You are a careful evaluator. Follow the instructions in the user message exactly."
+REFUSED_BY_MODEL_SAFEGUARDS = "refused_by_model_safeguards"  # the reason, failure stage and parse_status of a refused call
+SAFEGUARD_REFUSAL_MARKER = "safeguards flagged"
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "limit reached", "limit will reset", "hit your limit", "limit · resets")
 
 
@@ -130,7 +137,13 @@ def call_claude_code_cli_for_structured_reply(
     )
 
 
+def is_safeguard_refusal_message(message: str) -> bool:
+    return SAFEGUARD_REFUSAL_MARKER in message.lower()
+
+
 def _classify(message: str) -> Exception:
+    if is_safeguard_refusal_message(message):
+        return ClaudeCodeSafeguardRefusal(message)
     lowered = message.lower()
     if any(marker in lowered for marker in USAGE_LIMIT_MARKERS):
         return ClaudeCodeUsageLimitReached(message)

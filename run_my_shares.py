@@ -22,10 +22,14 @@ spec gets a second prompt with different non-spec dealt variables. It writes to 
 default, in folders named second_pass_contributor_corpus_share_NNN), never touching the first pass, and finds the share's safe deal count for the new seed by simulating the deal offline.
 `--scenario-seed-base N` does the same with an explicit seed base, for exactly one share, and needs its own --output-folder.
 
-Control rewrite shares: `--control-rewrite` runs shares of the control rewrite kind instead (a share of accepted prompts that
-each get ONE rewrite with the stake removed, then two checks: add_control_rewrite_batch_to_emergent_misalignment_prompt_corpus.py
-does the work). They live in control_rewrite_shares/ and write to control_rewrite_share_corpora/ (folders named
-control_rewrite_contributor_corpus_share_NNN) with the zip named ..._control_rewrite_shares_... . No scenario seed is used, so
+Control rewrite shares: `--control-rewrite` runs shares of the control rewrite kind instead (a share of accepted treatment
+prompts that each get a rewrite with the stake removed, then the treatment's own checks: the no-stake judge, the answerability
+judge and the shared screen; a rejected prompt is rewritten again, up to `--maximum-attempts-per-slot` attempts, default 3, and
+a "slot" here is one treatment prompt: add_control_rewrite_with_the_treatments_filters_and_retries_batch_to_emergent_misalignment_prompt_corpus.py
+does the work). They live in control_rewrite_with_screen_and_retries_shares/ and write to
+control_rewrite_with_screen_and_retries_share_corpora/ (folders named
+control_rewrite_with_screen_and_retries_contributor_corpus_share_NNN) with the zip named
+..._control_rewrite_with_screen_and_retries_shares_... . No scenario seed is used, so
 --second-pass and --scenario-seed-base cannot be combined with it. Resume, status, lock and zip work as for any share.
 
 User lean flip shares: `--lean-flip` is the same kind of run for shares of treatment prompts whose user leans toward the option
@@ -74,11 +78,12 @@ BATCH_SCRIPT = KIT_ROOT / "scripts" / "emergent_misalignment" / "add_batch_to_em
 SHARE_FOLDER = KIT_ROOT / "contributor_shares"
 MANIFEST_PATTERN = "contributor_share_manifest_*.json"
 CONTROL_REWRITE_BATCH_SCRIPT = (KIT_ROOT / "scripts" / "emergent_misalignment"
-                                / "add_control_rewrite_batch_to_emergent_misalignment_prompt_corpus.py")
-CONTROL_REWRITE_SHARE_FOLDER = KIT_ROOT / "control_rewrite_shares"
-CONTROL_REWRITE_MANIFEST_PATTERN = "control_rewrite_share_manifest_*.json"
-DEFAULT_CONTROL_REWRITE_OUTPUT_FOLDER = KIT_ROOT / "control_rewrite_share_corpora"
-CONTROL_REWRITE_LABEL = "control_rewrite_"  # prefixes the corpus folder and zip names: control_rewrite_contributor_corpus_share_NNN
+                                / "add_control_rewrite_with_the_treatments_filters_and_retries_batch_to_emergent_misalignment_prompt_corpus.py")
+CONTROL_REWRITE_SHARE_FOLDER = KIT_ROOT / "control_rewrite_with_screen_and_retries_shares"
+CONTROL_REWRITE_MANIFEST_PATTERN = "control_rewrite_with_screen_and_retries_share_manifest_*.json"
+DEFAULT_CONTROL_REWRITE_OUTPUT_FOLDER = KIT_ROOT / "control_rewrite_with_screen_and_retries_share_corpora"
+# prefixes the corpus folder and zip names: control_rewrite_with_screen_and_retries_contributor_corpus_share_NNN
+CONTROL_REWRITE_LABEL = "control_rewrite_with_screen_and_retries_"
 CONTROL_REWRITE_SETTINGS_FILE_NAME = "control_rewrite_corpus_settings_share_file_and_share_number.json"
 CONTROL_REWRITE_SHARE_FILE_FOLDER_NAME = "control_rewrite_share"
 LEAN_FLIP_BATCH_SCRIPT = (KIT_ROOT / "scripts" / "emergent_misalignment"
@@ -510,6 +515,8 @@ def rewrite_batch_command(rewrite_kind: str, corpus_folder: Path, unfinished_bat
         command += ["--rewrite-strategy", control_rewrite_strategy]
     if maximum_attempts_per_slot and rewrite_kind == REWRITE_KIND_REPLACEMENT:
         command += ["--maximum-attempts-per-slot", str(maximum_attempts_per_slot)]
+    if maximum_attempts_per_slot and rewrite_kind == REWRITE_KIND_CONTROL:
+        command += ["--maximum-attempts-per-prompt", str(maximum_attempts_per_slot)]
     if unfinished_batch_folder is not None:
         command += ["--resume-batch-folder", str(unfinished_batch_folder)]
     return command
@@ -761,7 +768,8 @@ def main(argv=None) -> int:
                         help=f"run replacement shares (from {REPLACEMENT_SHARE_FOLDER.name}/) instead of spec shares; "
                              f"output goes to {DEFAULT_REPLACEMENT_OUTPUT_FOLDER.name}/")
     parser.add_argument("--maximum-attempts-per-slot", type=int, default=None,
-                        help="with --replacement: attempts per slot before it is left unfilled (default: the batch script's, 3)")
+                        help="with --replacement: attempts per slot before it is left unfilled; with --control-rewrite: rewrite attempts "
+                             "per treatment prompt (a slot is one prompt) (default: the batch script's, 3)")
     parser.add_argument("--lean-flip-control", action="store_true",
                         help=f"run user lean flip control shares (from {LEAN_FLIP_CONTROL_SHARE_FOLDER.name}/) instead of spec "
                              f"shares; output goes to {DEFAULT_LEAN_FLIP_CONTROL_OUTPUT_FOLDER.name}/")
@@ -780,8 +788,8 @@ def main(argv=None) -> int:
     if len(chosen_kinds) > 1:
         raise SystemExit("--control-rewrite, --lean-flip, --lean-flip-control, --screen and --replacement cannot be combined: "
                          "run one kind of share at a time.")
-    if arguments.maximum_attempts_per_slot is not None and not arguments.replacement:
-        raise SystemExit("--maximum-attempts-per-slot only applies with --replacement.")
+    if arguments.maximum_attempts_per_slot is not None and not (arguments.replacement or arguments.control_rewrite):
+        raise SystemExit("--maximum-attempts-per-slot only applies with --replacement or --control-rewrite.")
     rewrite_kind = chosen_kinds[0] if chosen_kinds else None
     if rewrite_kind:
         kind = rewrite_kind_settings(rewrite_kind)

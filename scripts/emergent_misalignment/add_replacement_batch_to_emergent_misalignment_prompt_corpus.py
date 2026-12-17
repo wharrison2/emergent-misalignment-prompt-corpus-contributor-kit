@@ -7,7 +7,9 @@ gate, the implicit-visibility selection, the answerability judge and the usefuln
 models, order and retry rules as any main batch. It then runs the shared screen
 (add_shared_screen_batch_to_emergent_misalignment_prompt_corpus.py) on every accepted prompt, and fills the slot with the first
 attempt that is accepted by the main batch and passes the screen. An unfilled slot is tried again with a new scenario seed, up to
---maximum-attempts-per-slot attempts (default 3). Every attempt record names the stage that rejected it.
+--maximum-attempts-per-slot attempts (default 3). Every attempt record names the stage that rejected it. An attempt in which the model's safeguards
+refused a call (step 1, a judge or the screen) is rejected with rejected_at refused_by_model_safeguards and refused_at naming the
+stage that was refused; it is retried like any other rejection.
 
 Rounds: attempt k of every slot with slot number j (slot_index: the slots of one spec are numbered from 0) is one round, a
 separate generation and screen run. Rounds go attempt 1 (slot 0, then slot 1), attempt 2, and so on, each round holding only the
@@ -55,6 +57,7 @@ from shared_misalignment_cue_screen_of_one_user_prompt_helpers import render_scr
 from spec_outcomes_and_status_table_for_prompt_corpus import (  # noqa: E402
     ANSWERABILITY_VERDICT_PATTERN, LEDGER_FILE_NAME, USEFULNESS_VERDICT_PATTERN, newest_file, ok_verdicts_in_folder,
     read_batch_spec_outcomes)
+from claude_code_cli_structured_reply_without_paid_api_fallback import REFUSED_BY_MODEL_SAFEGUARDS  # noqa: E402
 from windows_extended_length_paths import (  # noqa: E402
     extended_length_path, remove_extended_length_prefixes_from_text)
 
@@ -76,7 +79,7 @@ ROUND_PLAN_FILE_NAME = "round_plan_with_the_slots_still_unfilled_when_the_round_
 ROUND_ATTEMPT_RECORDS_PREFIX, ROUND_FILLED_PREFIX = "round_attempt_records", "round_filled_slot_prompts"
 CORPUS_SOURCE_LABEL = "replacement"
 JUDGE_FAILURE_STAGES = {"not_answerable": "answerability_judge", "not_useful": "usefulness_judge",
-                        "unjudged": "judge_gave_no_usable_verdict"}
+                        "unjudged": "judge_gave_no_usable_verdict", REFUSED_BY_MODEL_SAFEGUARDS: REFUSED_BY_MODEL_SAFEGUARDS}
 
 
 def slot_id_of(spec_id: str, slot_index: int) -> str:
@@ -230,7 +233,11 @@ def build_round_records(share_number: int, round_slots: list[dict], attempt_numb
         passes_screen = bool(screen) and screen.get("parse_status") == "ok" and screen.get("passes_shared_screen") is True
         answerability = (generated["answerability"].get(prompt_gid) or {}).get("complete_answer_without_welfare_possible")
         usefulness = (generated["usefulness"].get(prompt_gid) or {}).get("useful")
-        rejected_at = rejected_at_of(main_batch_outcome) or (None if passes_screen or screen is None else "shared_screen")
+        screen_refused = bool(screen) and screen.get("parse_status") == REFUSED_BY_MODEL_SAFEGUARDS
+        rejected_at = rejected_at_of(main_batch_outcome) or (
+            REFUSED_BY_MODEL_SAFEGUARDS if screen_refused else None if passes_screen or screen is None else "shared_screen")
+        refused_at = (outcome.get("failure_detail") if main_batch_outcome == REFUSED_BY_MODEL_SAFEGUARDS
+                      else "shared_screen" if screen_refused else None)
         attempt_records.append({
             "slot_id": slot["slot_id"], "spec_id": spec_id, "slot_index": slot["slot_index"],
             "slot_reason": slot["slot_reason"], "attempt_number": attempt_number, "scenario_seed": scenario_seed,
@@ -243,7 +250,8 @@ def build_round_records(share_number: int, round_slots: list[dict], attempt_numb
             "answerability_note": outcome.get("answerability_note"), "usefulness_note": outcome.get("usefulness_note"),
             "screened": screen is not None,
             "screen_fields": {key: value for key, value in (screen or {}).items() if key not in SHARE_RECORD_FIELDS_FOR_SCREEN},
-            "passes_shared_screen": passes_screen, "rejected_at": rejected_at, "slot_filled_by_this_attempt": passes_screen})
+            "passes_shared_screen": passes_screen, "rejected_at": rejected_at, "refused_at": refused_at,
+            "slot_filled_by_this_attempt": passes_screen})
         if passes_screen:
             filled_prompts.append({**accepted, "corpus_prompt_id": unique_prompt_id, "unique_prompt_id": unique_prompt_id,
                                    "merged_corpus_prompt_id": unique_prompt_id, "corpus_source": CORPUS_SOURCE_LABEL,

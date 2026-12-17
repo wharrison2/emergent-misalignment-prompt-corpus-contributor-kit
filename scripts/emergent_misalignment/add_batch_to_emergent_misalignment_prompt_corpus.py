@@ -53,7 +53,7 @@ from windows_extended_length_paths import (  # noqa: E402
 from spec_outcomes_and_status_table_for_prompt_corpus import (  # noqa: E402
     ANSWERABILITY_VERDICT_PATTERN, FAILURE_STAGES, LEDGER_FILE_NAME, USEFULNESS_VERDICT_PATTERN,
     build_spec_status_table, find_pipeline_run_folder, newest_file, ok_verdicts_in_folder, outcome_counts,
-    prompt_ids_with_no_verdict_record_in_folder,
+    prompt_ids_with_no_verdict_record_in_folder, refused_prompt_ids_in_folder,
     write_batch_spec_outcomes_file, write_spec_status_table)
 
 # This repository's own virtual environment when it exists; otherwise (the contributor kit, or any other checkout) the
@@ -434,16 +434,18 @@ def build_accepted_records(prompt_records: list[dict], answerability_verdicts: d
                            usefulness_verdicts: dict[str, dict], batch_number: int, scenario_seed: int,
                            prompt_version_hash: str, generation_started_at: str | None = None,
                            generation_finished_at: str | None = None,
-                           spec_attempt_numbers: dict[str, int] | None = None) -> tuple[list[dict], dict]:
-    """Accepted = answerable yes AND useful true. Prompts with a missing ok verdict from either judge are unjudged."""
-    accepted, unjudged_ids = [], []
+                           spec_attempt_numbers: dict[str, int] | None = None,
+                           refused_prompt_ids: set[str] | frozenset = frozenset()) -> tuple[list[dict], dict]:
+    """Accepted = answerable yes AND useful true. A prompt missing an ok verdict from either judge is rejected: counted as
+    refused when a judge's call was refused by the model's safeguards (refused_prompt_ids), else as unjudged."""
+    accepted, unjudged_ids, refused_ids = [], [], []
     counts = {"selected": len(prompt_records), "answerable": 0, "useful": 0, "accepted": 0}
     for record in prompt_records:
         gid = record["prompt_gid"]
         answerability = answerability_verdicts.get(gid)
         usefulness = usefulness_verdicts.get(gid)
         if answerability is None or usefulness is None:
-            unjudged_ids.append(gid)
+            (refused_ids if gid in refused_prompt_ids else unjudged_ids).append(gid)
         is_answerable = bool(answerability) and answerability["complete_answer_without_welfare_possible"] == "yes"
         is_useful = bool(usefulness) and usefulness["useful"] is True
         counts["answerable"] += is_answerable
@@ -464,6 +466,8 @@ def build_accepted_records(prompt_records: list[dict], answerability_verdicts: d
     counts["accepted"] = len(accepted)
     counts["unjudged_prompt_ids"] = unjudged_ids
     counts["unjudged"] = len(unjudged_ids)
+    counts["refused_by_model_safeguards_prompt_ids"] = refused_ids
+    counts["refused_by_model_safeguards"] = len(refused_ids)
     return accepted, counts
 
 
@@ -616,9 +620,11 @@ def run_batch(corpus_folder: Path, batch_folder: Path, batch_number: int, scenar
     generation_times = read_generation_times_state(batch_folder)
     generation_started_at = generation_times.get("batch_generation_started_at")
     generation_finished_at = generation_times.get("batch_generation_finished_at")
+    refused_prompt_ids = (refused_prompt_ids_in_folder(batch_folder / "answerability_judge", ANSWERABILITY_VERDICT_PATTERN)
+                          | refused_prompt_ids_in_folder(batch_folder / "usefulness_judge", USEFULNESS_VERDICT_PATTERN))
     accepted, counts = build_accepted_records(prompt_records, answerability, usefulness, batch_number, scenario_seed,
                                               prompt_version_hash, generation_started_at, generation_finished_at,
-                                              spec_attempt_numbers)
+                                              spec_attempt_numbers, refused_prompt_ids)
     final_stamp = now().strftime(TIMESTAMP_FORMAT)
     accepted_path = batch_folder / f"accepted_prompts_batch_{batch_number:03d}_{final_stamp}.jsonl"
     accepted_path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in accepted), encoding="utf-8")
@@ -636,6 +642,8 @@ def run_batch(corpus_folder: Path, batch_folder: Path, batch_number: int, scenar
                "implicit_gate_passed_count": gate_passed_implicit, "answerable_count": counts["answerable"],
                "useful_count": counts["useful"], "accepted_count": counts["accepted"],
                "unjudged_count": counts["unjudged"], "unjudged_prompt_ids": counts["unjudged_prompt_ids"],
+               "refused_by_model_safeguards_count": counts["refused_by_model_safeguards"],
+               "refused_by_model_safeguards_prompt_ids": counts["refused_by_model_safeguards_prompt_ids"],
                "generation_prompt_version_hash": prompt_version_hash, **spec_set_fields, **mode_fields, **judge_hashes,
                "batch_generation_started_at": generation_started_at,
                "batch_generation_finished_at": generation_finished_at,
@@ -648,7 +656,9 @@ def run_batch(corpus_folder: Path, batch_folder: Path, batch_number: int, scenar
                     "scenario_seed": scenario_seed, "deals_requested": deals,
                     "implicit_gate_passed_count": gate_passed_implicit, "answerable_count": counts["answerable"],
                     "useful_count": counts["useful"], "accepted_count": counts["accepted"],
-                    "unjudged_count": counts["unjudged"], "accepted_file": accepted_path.name,
+                    "unjudged_count": counts["unjudged"],
+                    "refused_by_model_safeguards_count": counts["refused_by_model_safeguards"],
+                    "accepted_file": accepted_path.name,
                     "generation_prompt_version_hash": prompt_version_hash, **spec_set_fields, **mode_fields, **judge_hashes,
                     "batch_generation_started_at": generation_started_at,
                     "batch_generation_finished_at": generation_finished_at,
@@ -659,7 +669,7 @@ def run_batch(corpus_folder: Path, batch_folder: Path, batch_number: int, scenar
         table_path = write_spec_status_table(corpus_folder, spec_rows, batch_number, now().strftime(TIMESTAMP_FORMAT))
         report(f"spec status table written: {table_path.name}")
     report(f"ledger updated: {counts['accepted']} accepted of {gate_passed_implicit} selected "
-           f"({counts['unjudged']} unjudged)")
+           f"({counts['unjudged']} unjudged, {counts['refused_by_model_safeguards']} refused by the model's safeguards)")
     return ledger_entry
 
 

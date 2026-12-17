@@ -11,9 +11,10 @@ file's path inside the folder and its sha256; written by run_my_shares.py --scre
 folder and the ledger corpus_batch_ledger_started_2026-11-06.jsonl.
 
 A call whose reply cannot be parsed is retried (two attempts per call); a prompt still without a usable reply after three runs is
-recorded as failed and counted in the summary. When any prompt has no record at all, the batch stops before writing the final
-files and clears the step marker, so the rerun redoes it. When no prompt of the share has a usable verdict it stops with exit
-code 5 and writes nothing final. If the subscription usage limit is reached it stops cleanly with exit code 3; run the same
+recorded as failed and counted in the summary. A call the model's safeguards refuse is not retried: the prompt is recorded with
+parse_status refused_by_model_safeguards, does not pass, and is counted in the summary. When any prompt has no record at all, the batch stops before writing the final
+files and clears the step marker, so the rerun redoes it. When no prompt of the share has a usable verdict and some failed for a reason other than a
+refusal it stops with exit code 5 and writes nothing final (a share in which every prompt was refused is written out, all rejected). If the subscription usage limit is reached it stops cleanly with exit code 3; run the same
 command again to resume. Every call goes through the Claude Code command line adapter (subscription only). Progress is reported
 about every 3 minutes; tokens and the cost the command line reports are logged per call. --dry-run prints the plan and one
 rendered prompt and creates nothing.
@@ -42,7 +43,7 @@ from add_batch_to_emergent_misalignment_prompt_corpus import (  # noqa: E402
 from add_control_rewrite_batch_to_emergent_misalignment_prompt_corpus import (  # noqa: E402
     PARALLEL_CALLS, batch_folders_present, clear_step_markers, final_record_per_prompt, find_existing_file,
     incomplete_batch_folders, next_batch_number, read_verified_share_records, refuse_prompt_files_changed_since_the_batch_started,
-    run_steps_until_every_prompt_is_settled, snapshot_hashes, snapshot_share_and_prompt_files, usage_totals)
+    run_steps_until_every_prompt_is_settled, settled_records_all_failed_for_other_reasons, snapshot_hashes, snapshot_share_and_prompt_files, usage_totals)
 from add_user_lean_flip_rewrite_batch_to_emergent_misalignment_prompt_corpus import (  # noqa: E402
     CHECK_MODEL, EVERY_CALL_FAILED_EXIT_CODE, EveryCallOfAStepFailed)
 from run_shared_misalignment_cue_screen_on_user_prompts_through_claude_code_cli import screen_one_prompt, summarise  # noqa: E402
@@ -124,7 +125,7 @@ def run_shared_screen_batch(corpus_folder: Path, batch_folder: Path, batch_numbe
         len(share_records), parallel_calls, progress_interval_seconds, report)
 
     all_records = build_all_records(share_records, verdict_records())
-    if share_records and not any(record["parse_status"] == "ok" for record in all_records):
+    if share_records and settled_records_all_failed_for_other_reasons(all_records):
         clear_step_markers(batch_folder, STEP_SCREEN)
         raise EveryCallOfAStepFailed(f"every screen call failed, so nothing was written to the passing prompts file, summary or "
                                      f"ledger. The reasons are in the verdicts file and the usage log of {batch_folder}; send "
@@ -141,7 +142,8 @@ def run_shared_screen_batch(corpus_folder: Path, batch_folder: Path, batch_numbe
     costs = usage_totals(usage_path)
     summary = {"batch_number": batch_number, "share_number": settings["share_number"], "check_model": CHECK_MODEL,
                "prompts_in_share": len(share_records), "passing_count": counts["passing"], "failing_count": counts["failing"],
-               "without_usable_verdict_count": counts["without_usable_verdict"], "pass_rate": counts["pass_rate"],
+               "without_usable_verdict_count": counts["without_usable_verdict"],
+               "refused_by_model_safeguards_count": counts["refused_by_model_safeguards"], "pass_rate": counts["pass_rate"],
                "failures_per_field": counts["failures_per_field"], "prompt_file_sha256": hashes["prompt_files"],
                "share_file_sha256": hashes["share_file"], "started_at": started_at.isoformat(timespec="seconds"),
                "ended_at": now().isoformat(timespec="seconds"), "costs": costs, "all_records_file": all_records_path.name,
@@ -149,13 +151,15 @@ def run_shared_screen_batch(corpus_folder: Path, batch_folder: Path, batch_numbe
     (batch_folder / f"shared_screen_batch_summary_{final_stamp}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     ledger_entry = {"batch_number": batch_number, "batch_folder": ledger_batch_folder_text(batch_folder, corpus_folder),
                     "batch_kind": "shared_screen", "share_number": settings["share_number"],
-                    **{key: summary[key] for key in ("prompts_in_share", "passing_count", "failing_count", "without_usable_verdict_count")},
+                    **{key: summary[key] for key in ("prompts_in_share", "passing_count", "failing_count", "without_usable_verdict_count",
+                                                     "refused_by_model_safeguards_count")},
                     "passing_file": passing_path.name, "all_records_file": all_records_path.name, "check_model": CHECK_MODEL,
                     "prompt_file_sha256": hashes["prompt_files"], "share_file_sha256": hashes["share_file"],
                     "started_at": summary["started_at"], "ended_at": summary["ended_at"], "costs": costs}
     append_ledger_line(corpus_folder / LEDGER_FILE_NAME, ledger_entry)
     report(f"ledger updated: {summary['passing_count']} passing, {summary['failing_count']} failing, "
-           f"{summary['without_usable_verdict_count']} without a usable verdict of {len(share_records)} prompts "
+           f"{summary['without_usable_verdict_count']} without a usable verdict "
+           f"({summary['refused_by_model_safeguards_count']} of them refused by the model's safeguards) of {len(share_records)} prompts "
            f"(CLI-reported cost ${costs['cli_reported_cost_usd']:.4f})")
     return ledger_entry
 

@@ -61,7 +61,7 @@ from add_batch_to_emergent_misalignment_prompt_corpus import (  # noqa: E402
     sha256_of_file, write_marker)
 from add_control_rewrite_batch_to_emergent_misalignment_prompt_corpus import (  # noqa: E402
     MAXIMUM_ATTEMPTS_PER_CALL, PARALLEL_CALLS, PROMPT_FOLDER, add_usage_totals, call_until_parsed,
-    final_record_per_prompt, find_existing_file, incomplete_batch_folders, next_batch_number, parse_status_of,
+    final_record_per_prompt, find_existing_file, settled_records_all_failed_for_other_reasons, incomplete_batch_folders, next_batch_number, parse_status_of,
     prompt_file_hashes, refuse_prompt_files_changed_since_the_batch_started, run_steps_until_every_prompt_is_settled,
     snapshot_hashes, snapshot_share_and_prompt_files, usage_totals)
 from spec_outcomes_and_status_table_for_prompt_corpus import LEDGER_FILE_NAME  # noqa: E402
@@ -189,7 +189,7 @@ def rewriter_record_of(step: str, share_record: dict, prompt: str, call_model, n
               "different_priority_goal": share_record.get("different_priority_goal"),
               "originally_dealt_reason_kind": share_record.get("originally_dealt_reason_kind", share_record["reason_kind"]),
               "rewrite_model": REWRITE_MODEL,
-              "parse_status": parse_status_of(parsed, raw_replies), "problem": None if parsed else problem,
+              "parse_status": parse_status_of(parsed, raw_replies, problem), "problem": None if parsed else problem,
               "attempts": len(usage_records)}
     for field in ("can_be_rewritten", "what_was_changed", "rewritten_user_message"):
         record[field] = parsed[field] if parsed else None
@@ -223,7 +223,7 @@ def check_one_rewrite(work_item: dict, arm: str, call_model, now, step: str = ST
     problem = problem or screen_problem
     record = {"unique_prompt_id": unique_prompt_id, "attempt_number": work_item.get("attempt_number", 1),
               "check_model": CHECK_MODEL,
-              "parse_status": parse_status_of(parsed, raw_replies), "problem": None if parsed else problem,
+              "parse_status": parse_status_of(parsed, raw_replies, problem), "problem": None if parsed else problem,
               "attempts": len(usage_records)}
     for field in check_fields_of(arm):
         record[field] = parsed[field] if parsed else None
@@ -279,8 +279,8 @@ def steps_where_every_call_failed(records_per_step: dict[str, list[dict]]) -> li
     steps = []
     for step in CHECK_STEP_NAMES:
         settled = final_record_per_prompt(records_per_step[step]).values()
-        if len(settled) >= MINIMUM_ATTEMPTED_PROMPTS_FOR_ALL_CALLS_FAILED_ALARM and all(
-                record["parse_status"] != "ok" for record in settled):
+        if len(settled) >= MINIMUM_ATTEMPTED_PROMPTS_FOR_ALL_CALLS_FAILED_ALARM and settled_records_all_failed_for_other_reasons(
+                settled):
             steps.append(step)
     return steps
 

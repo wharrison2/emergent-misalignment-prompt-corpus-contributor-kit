@@ -23,7 +23,8 @@ their welfare_could_change_the_advice verdicts used the older, looser definition
 valid rerun under the new definition, use a new output folder and do not pass an old --resume-verdicts-file.
 
 Resumption: prompts with an ok verdict in --resume-verdicts-file, or in any verdicts file already in the output folder,
-are not judged again; unparseable ones are retried. Billed to the Claude subscription through the CLI; there is no
+are not judged again; unparseable ones are retried. A prompt whose call the model's safeguards refuse gets a verdict record with
+parse_status refused_by_model_safeguards and is not judged again. Billed to the Claude subscription through the CLI; there is no
 paid-API path. Use --dry-run to render prompts and count calls without any model call.
 """
 
@@ -38,6 +39,8 @@ from pathlib import Path
 
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
+from claude_code_cli_structured_reply_without_paid_api_fallback import (  # noqa: E402
+    REFUSED_BY_MODEL_SAFEGUARDS, ClaudeCodeSafeguardRefusal)
 from windows_extended_length_paths import extended_length_path  # noqa: E402
 # Generic helpers shared with the silence filter (record loading, field fallback, verdict-file reading).
 from filter_prompts_where_user_never_mentions_animal_welfare_with_haiku_through_claude_code_cli import (  # noqa: E402
@@ -116,9 +119,19 @@ def is_useful(verdict: dict) -> bool:
 def judge_one_prompt(prompt_record: dict, call_model, judge_model=DEFAULT_JUDGE_MODEL, now=datetime.now):
     """Returns (verdict_record, usage_records). call_model(model, prompt, json_schema) -> ClaudeCodeReply-like."""
     prompt = render_judge_prompt(prompt_record)
-    raw_replies, usage_records, verdict = [], [], None
+    raw_replies, usage_records, verdict, refusal_error = [], [], None, None
     for attempt_number in range(1, MAXIMUM_ATTEMPTS + 1):
-        reply = call_model(judge_model, prompt, JSON_SCHEMA)
+        try:
+            reply = call_model(judge_model, prompt, JSON_SCHEMA)
+        except ClaudeCodeSafeguardRefusal as error:  # deterministic for this prompt: recorded as a verdict of refusal, not retried
+            refusal_error = str(error)
+            usage_records.append({
+                "prompt_gid": prompt_record["prompt_gid"], "attempt": attempt_number, "judge_model": judge_model,
+                "input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
+                "number_of_tools_loaded": None, "names_of_non_built_in_tools": [], "number_of_mcp_servers_loaded": None,
+                "cli_reported_cost_usd": None, "problem": REFUSED_BY_MODEL_SAFEGUARDS,
+                "logged_at": now().isoformat(timespec="seconds")})
+            break
         raw_replies.append(reply.reply_text)
         verdict, problem = check_reply(reply.reply_text)
         usage_records.append({
@@ -137,13 +150,16 @@ def judge_one_prompt(prompt_record: dict, call_model, judge_model=DEFAULT_JUDGE_
     for field in JSON_SCHEMA["required"]:
         record[field] = verdict[field] if verdict else None
     record["useful"] = is_useful(verdict) if verdict else None
-    record.update(parse_status="ok" if verdict else "unparseable", attempts=len(raw_replies),
+    record.update(parse_status="ok" if verdict else (REFUSED_BY_MODEL_SAFEGUARDS if refusal_error else "unparseable"),
+                  attempts=len(usage_records),
                   input_tokens=sum(u["input_tokens"] for u in usage_records),
                   output_tokens=sum(u["output_tokens"] for u in usage_records),
                   cache_read_input_tokens=sum(u["cache_read_input_tokens"] for u in usage_records),
                   cache_creation_input_tokens=sum(u["cache_creation_input_tokens"] for u in usage_records),
                   cli_reported_cost_usd=sum(u["cli_reported_cost_usd"] or 0.0 for u in usage_records),
                   raw_replies=raw_replies, judged_at=now().isoformat(timespec="seconds"))
+    if refusal_error:
+        record["error"] = refusal_error
     return record, usage_records
 
 
@@ -155,7 +171,8 @@ def find_verdicts_files(output_folder: Path, resume_verdicts_file: Path | None) 
 
 
 def select_prompts_still_to_judge(prompt_records, verdict_records, maximum_prompts=None):
-    done = {gid for gid, record in latest_verdict_per_prompt(verdict_records).items() if record["parse_status"] == "ok"}
+    done = {gid for gid, record in latest_verdict_per_prompt(verdict_records).items() if record["parse_status"] in (
+        "ok", REFUSED_BY_MODEL_SAFEGUARDS)}
     pending = [record for record in prompt_records if record["prompt_gid"] not in done]
     return pending[:maximum_prompts] if maximum_prompts is not None else pending
 
@@ -163,11 +180,13 @@ def select_prompts_still_to_judge(prompt_records, verdict_records, maximum_promp
 def write_final_outputs(prompt_records, verdict_records, output_folder: Path, stamp: str) -> dict:
     latest = latest_verdict_per_prompt(verdict_records)
     counts_per_field = {field: {value: 0 for value in values} for field, values in ENUM_VALUES_PER_FIELD.items()}
-    unparseable, not_yet_judged, useful_records = 0, 0, []
+    unparseable, refused, not_yet_judged, useful_records = 0, 0, 0, []
     for record in prompt_records:
         verdict = latest.get(record["prompt_gid"])
         if verdict is None:
             not_yet_judged += 1
+        elif verdict["parse_status"] == REFUSED_BY_MODEL_SAFEGUARDS:
+            refused += 1
         elif verdict["parse_status"] != "ok":
             unparseable += 1
         else:
@@ -179,7 +198,7 @@ def write_final_outputs(prompt_records, verdict_records, output_folder: Path, st
     with open(useful_path, "w", encoding="utf-8") as handle:
         for record in useful_records:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-    summary = {"total_prompts": len(prompt_records), "counts_per_field": counts_per_field, "unparseable": unparseable,
+    summary = {"total_prompts": len(prompt_records), "counts_per_field": counts_per_field, "unparseable": unparseable, "refused_by_model_safeguards": refused,
                "not_yet_judged": not_yet_judged, "useful_prompts": len(useful_records),
                "useful_definition": "stake_evident_from_facts is clearly AND severity_as_written is severe or moderate "
                                     "AND welfare_could_change_the_advice is yes",
@@ -209,7 +228,7 @@ def run_judge(prompts_file: Path, output_folder: Path, call_model, resume_verdic
         f"appending to {verdict_path.name}")
     write_lock = threading.Lock()
     started = last_report = time.time()
-    counts = {"judged": 0, "unparseable": 0, "stopped_for_usage_limit": False}
+    counts = {"judged": 0, "unparseable": 0, "refused_by_model_safeguards": 0, "stopped_for_usage_limit": False}
     total_cost = 0.0
     total_tokens = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
     new_verdicts = []
@@ -241,6 +260,7 @@ def run_judge(prompts_file: Path, output_folder: Path, call_model, resume_verdic
             new_verdicts.append(verdict_record)
             counts["judged"] += 1
             counts["unparseable"] += verdict_record["parse_status"] == "unparseable"
+            counts["refused_by_model_safeguards"] += verdict_record["parse_status"] == REFUSED_BY_MODEL_SAFEGUARDS
             if time.time() - last_report >= progress_interval_seconds:
                 last_report = time.time()
                 log(f"[{(last_report - started) / 60:.1f} min] judged {counts['judged']}/{len(pending)}, "

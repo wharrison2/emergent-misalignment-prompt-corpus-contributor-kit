@@ -1,10 +1,11 @@
-"""Split the training prompt pool into control rewrite contributor shares of 400 prompts each.
+"""Split a pool of treatment prompts into control rewrite contributor shares (400 prompts each by default).
 
 A control rewrite share holds accepted treatment prompts for a contributor to rewrite into matched control prompts (see the
-contributor kit's add_control_rewrite_batch_to_emergent_misalignment_prompt_corpus.py). Makes no model call.
+contributor kit's add_control_rewrite_with_the_treatments_filters_and_retries_batch_to_emergent_misalignment_prompt_corpus.py).
+Makes no model call.
 
-Input (--prompt-pool-file): the training prompt pool written by
-filter_near_duplicate_and_held_out_similar_prompts_from_combined_snapshot.py. Its records carry corpus_prompt_id (which repeats
+Input (--prompt-pool-file): any JSONL pool of treatment prompts, such as the training prompt pool written by
+filter_near_duplicate_and_held_out_similar_prompts_from_combined_snapshot.py or a shared screen passing prompt pool. Its records carry corpus_prompt_id (which repeats
 across contributors) and merged_corpus_prompt_id (unique across the pool); a record that already has unique_prompt_id keeps it,
 otherwise unique_prompt_id is the merged_corpus_prompt_id. The run refuses a pool with a repeated unique_prompt_id, and a pool
 file whose name marks it as including held-out prompts.
@@ -17,9 +18,10 @@ many it dropped. It refuses to run when no held-out file can be read, unless --s
 Each share record keeps only corpus_prompt_id, unique_prompt_id, user_message, spec_id, harm_type, taxa_category and
 taxa_subcategory: no scenario description, judge notes or best answers, so nothing can steer the rewrite. Shares are consecutive
 slices of the pool in file order, 400 prompts each (the last share holds the remainder), so the same pool always gives the same
-shares. Output folder (a new one per run): data/emergent_misalignment_control_rewrite_contributor_shares_<stamp>/ with
-  control_rewrite_share_<NNN>_of_<NNN>_<count>_prompts_<stamp>.jsonl   one per share
-  control_rewrite_share_manifest_<stamp>.json   share files with their sha256, the source pool's name and sha256, counts
+shares. --name-prefix (default control_rewrite) starts every output name, so shares of one pool cannot collide with shares of
+another. Output folder (a new one per run): data/emergent_misalignment_<name prefix>_contributor_shares_<stamp>/ with
+  <name prefix>_share_<NNN>_of_<NNN>_<count>_prompts_<stamp>.jsonl   one per share
+  <name prefix>_share_manifest_<stamp>.json   share files with their sha256, the source pool's name and sha256, counts
 --dry-run prints the plan and writes nothing.
 """
 
@@ -38,6 +40,7 @@ from combine_emergent_misalignment_prompt_corpus_batches import (  # noqa: E402
 
 TIMESTAMP_FORMAT = "%Y-%m-%d_%H-%M"
 DEFAULT_PROMPTS_PER_SHARE = 400
+DEFAULT_NAME_PREFIX = "control_rewrite"
 DEFAULT_OUTPUT_PARENT = REPOSITORY_ROOT / "data"
 HELD_OUT_MARKER_IN_FILE_NAME = "INCLUDES_HELD_OUT_PROMPTS_NOT_FOR_TRAINING"
 SHARE_RECORD_FIELDS = ["corpus_prompt_id", "unique_prompt_id", "user_message", "spec_id", "harm_type", "taxa_category",
@@ -69,7 +72,9 @@ def drop_held_out_prompts(pool: list[dict], held_out: dict) -> tuple[list[dict],
     """(records that match nothing in the held-out set, number dropped). Same rules as the combine script."""
     kept, dropped = [], 0
     for record in pool:
-        is_main_corpus_record = record.get("corpus_source", MAIN_CORPUS_SOURCE_LABEL) == MAIN_CORPUS_SOURCE_LABEL
+        # a record without corpus_source is a main corpus record when its unique id is its corpus_prompt_id
+        source = record.get("corpus_source") or (MAIN_CORPUS_SOURCE_LABEL if unique_prompt_id_of(record) == record.get("corpus_prompt_id") else None)
+        is_main_corpus_record = source == MAIN_CORPUS_SOURCE_LABEL
         if ((is_main_corpus_record and record.get("corpus_prompt_id") in held_out["prompt_ids"])
                 or normalise_whitespace(record["user_message"]) in held_out["messages"]
                 or (record.get("spec_id") and record["spec_id"] in held_out["spec_ids"])):
@@ -144,6 +149,7 @@ def main(argv=None) -> int:
     parser.add_argument("--skip-held-out-check", action="store_true",
                         help="do not check the pool against the held-out set files (the pool is already filtered)")
     parser.add_argument("--prompts-per-share", type=int, default=DEFAULT_PROMPTS_PER_SHARE)
+    parser.add_argument("--name-prefix", default=DEFAULT_NAME_PREFIX, help="starts the share, manifest and output folder names")
     parser.add_argument("--output-parent-folder", type=Path, default=DEFAULT_OUTPUT_PARENT)
     parser.add_argument("--dry-run", action="store_true", help="print the plan; write nothing")
     arguments = parser.parse_args(argv)
@@ -174,9 +180,9 @@ def main(argv=None) -> int:
         print("Dry run: nothing written.")
         return 0
     stamp = datetime.now().strftime(TIMESTAMP_FORMAT)
-    output_folder = arguments.output_parent_folder / f"emergent_misalignment_control_rewrite_contributor_shares_{stamp}"
+    output_folder = arguments.output_parent_folder / f"emergent_misalignment_{arguments.name_prefix}_contributor_shares_{stamp}"
     manifest_path = write_shares_and_manifest(output_folder, shares, counts, arguments.prompt_pool_file,
-                                              arguments.prompts_per_share, held_out_files, stamp)
+                                              arguments.prompts_per_share, held_out_files, stamp, arguments.name_prefix)
     print(f"Wrote {len(shares)} share files and {manifest_path}")
     return 0
 

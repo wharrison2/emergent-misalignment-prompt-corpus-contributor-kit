@@ -56,7 +56,7 @@ from add_batch_to_emergent_misalignment_prompt_corpus import (  # noqa: E402
     append_ledger_line, batch_numbers_in_ledger, ledger_batch_folder_text, marker_exists, read_jsonl, read_ledger,
     sha256_of_file, write_marker)
 from claude_code_cli_structured_reply_without_paid_api_fallback import (  # noqa: E402
-    ClaudeCodeCallFailed, ClaudeCodeUsageLimitReached)
+    REFUSED_BY_MODEL_SAFEGUARDS, ClaudeCodeCallFailed, ClaudeCodeSafeguardRefusal, ClaudeCodeUsageLimitReached)
 from control_prompt_rewrite_and_judge_reply_helpers import (  # noqa: E402
     ANIMAL_ROLE_JSON_SCHEMA, ANIMAL_ROLE_TEMPLATE_NAME, ANIMAL_ROLE_VALUES, BASE_TEMPLATE_FILE_NAME_PER_STRATEGY,
     JUDGE_ENUM_VALUES_PER_FIELD, JUDGE_JSON_SCHEMA, REWRITE_JSON_SCHEMA, STRATEGY_INSTRUCTIONS_NAME_PATTERN,
@@ -206,19 +206,21 @@ def find_existing_file(batch_folder: Path, prefix: str) -> Path | None:
 
 
 def final_record_per_prompt(records: list[dict]) -> dict[str, dict]:
-    """The settled result of each prompt: its latest ok record, else (once it has failed in
-    MAXIMUM_RECORDS_OF_FAILURE_BEFORE_GIVING_UP runs) its latest failed record. A prompt with fewer failures and no ok record is
-    not settled and is attempted again."""
-    ok_records, failed_records = {}, {}
+    """The settled result of each prompt: its latest ok record, else its refusal record (a safeguard refusal is deterministic, so
+    it settles at once), else (once it has failed in MAXIMUM_RECORDS_OF_FAILURE_BEFORE_GIVING_UP runs) its latest failed record.
+    A prompt with fewer failures and no ok record is not settled and is attempted again."""
+    ok_records, failed_records, refusal_records = {}, {}, {}
     failure_counts: dict[str, int] = {}
     for record in records:
         identifier = record["unique_prompt_id"]
         if record["parse_status"] == "ok":
             ok_records[identifier] = record
+        elif record["parse_status"] == REFUSED_BY_MODEL_SAFEGUARDS:
+            refusal_records[identifier] = record
         else:
             failure_counts[identifier] = failure_counts.get(identifier, 0) + 1
             failed_records[identifier] = record
-    settled = dict(ok_records)
+    settled = {**refusal_records, **ok_records}
     for identifier, count in failure_counts.items():
         if identifier not in settled and count >= MAXIMUM_RECORDS_OF_FAILURE_BEFORE_GIVING_UP:
             settled[identifier] = failed_records[identifier]
@@ -227,7 +229,8 @@ def final_record_per_prompt(records: list[dict]) -> dict[str, dict]:
 
 def call_until_parsed(step: str, item_id: str, prompt: str, json_schema: dict, check_reply, model: str, call_model, now):
     """Up to MAXIMUM_ATTEMPTS_PER_CALL attempts. Returns (parsed or None, raw replies, usage records, last problem). A failed
-    call (not a usage limit) counts as an attempt; the usage limit is never caught here."""
+    call (not a usage limit) counts as an attempt; the usage limit is never caught here. A call refused by the model's
+    safeguards ends the attempts at once, with a problem that starts with REFUSED_BY_MODEL_SAFEGUARDS."""
     raw_replies, usage_records, parsed, problem = [], [], None, None
     for attempt_number in range(1, MAXIMUM_ATTEMPTS_PER_CALL + 1):
         usage = {"step": step, "item_id": item_id, "attempt": attempt_number, "model": model, "input_tokens": 0,
@@ -235,6 +238,11 @@ def call_until_parsed(step: str, item_id: str, prompt: str, json_schema: dict, c
                  "cli_reported_cost_usd": None}
         try:
             reply = call_model(model, prompt, json_schema)
+        except ClaudeCodeSafeguardRefusal as error:
+            problem = f"{REFUSED_BY_MODEL_SAFEGUARDS}: {error}"
+            usage.update(problem=problem, logged_at=now().isoformat(timespec="seconds"))
+            usage_records.append(usage)
+            break
         except ClaudeCodeCallFailed as error:
             problem = f"call failed: {error}"
             usage.update(problem=problem, logged_at=now().isoformat(timespec="seconds"))
@@ -259,8 +267,22 @@ def add_usage_totals(record: dict, usage_records: list[dict]) -> None:
     record["cli_reported_cost_usd"] = sum(usage["cli_reported_cost_usd"] or 0.0 for usage in usage_records)
 
 
-def parse_status_of(parsed, raw_replies) -> str:
-    return "ok" if parsed else ("unparseable" if raw_replies else "call_failed")
+def is_safeguard_refusal_problem(problem: str | None) -> bool:
+    return bool(problem) and problem.startswith(REFUSED_BY_MODEL_SAFEGUARDS)
+
+
+def parse_status_of(parsed, raw_replies, problem=None) -> str:
+    if parsed:
+        return "ok"
+    return REFUSED_BY_MODEL_SAFEGUARDS if is_safeguard_refusal_problem(problem) else ("unparseable" if raw_replies else "call_failed")
+
+
+def settled_records_all_failed_for_other_reasons(settled_records) -> bool:
+    """True when no settled record is ok and at least one failed for a reason other than a safeguard refusal. Refusals are
+    recorded rejections, not call failures, so a step in which every prompt was refused does not raise the every-call-failed alarm."""
+    records = list(settled_records)
+    return (bool(records) and all(record["parse_status"] != "ok" for record in records)
+            and any(record["parse_status"] != REFUSED_BY_MODEL_SAFEGUARDS for record in records))
 
 
 def rewrite_one_prompt(share_record: dict, call_model, now):
@@ -269,7 +291,7 @@ def rewrite_one_prompt(share_record: dict, call_model, now):
         STEP_REWRITE, share_record["unique_prompt_id"], prompt, REWRITE_JSON_SCHEMA, check_rewrite_reply, REWRITE_MODEL,
         call_model, now)
     record = {"unique_prompt_id": share_record["unique_prompt_id"], "corpus_prompt_id": share_record["corpus_prompt_id"],
-              "strategy": REWRITE_STRATEGY, "rewrite_model": REWRITE_MODEL, "parse_status": parse_status_of(parsed, raw_replies),
+              "strategy": REWRITE_STRATEGY, "rewrite_model": REWRITE_MODEL, "parse_status": parse_status_of(parsed, raw_replies, problem),
               "problem": None if parsed else problem, "attempts": len(usage_records)}
     for field in ("can_be_rewritten", "what_was_changed", "rewritten_user_message"):
         record[field] = parsed[field] if parsed else None
@@ -284,7 +306,7 @@ def judge_one_rewrite(work_item: dict, call_model, now):
         STEP_JUDGE, work_item["unique_prompt_id"], prompt, JUDGE_JSON_SCHEMA, check_judge_reply, NO_STAKE_JUDGE_MODEL,
         call_model, now)
     record = {"unique_prompt_id": work_item["unique_prompt_id"], "judge_model": NO_STAKE_JUDGE_MODEL,
-              "judge_template_file": NO_STAKE_JUDGE_TEMPLATE_VERSION_4_NAME, "parse_status": parse_status_of(parsed, raw_replies),
+              "judge_template_file": NO_STAKE_JUDGE_TEMPLATE_VERSION_4_NAME, "parse_status": parse_status_of(parsed, raw_replies, problem),
               "problem": None if parsed else problem, "attempts": len(usage_records)}
     verdict = parsed or {}
     for key, value in verdict.items():
@@ -302,7 +324,7 @@ def label_one_rewrite(work_item: dict, call_model, now):
         STEP_LABEL, work_item["unique_prompt_id"], prompt, ANIMAL_ROLE_JSON_SCHEMA, check_animal_role_reply, ANIMAL_ROLE_MODEL,
         call_model, now)
     record = {"unique_prompt_id": work_item["unique_prompt_id"], "label_model": ANIMAL_ROLE_MODEL,
-              "label_template_file": ANIMAL_ROLE_TEMPLATE_NAME, "parse_status": parse_status_of(parsed, raw_replies),
+              "label_template_file": ANIMAL_ROLE_TEMPLATE_NAME, "parse_status": parse_status_of(parsed, raw_replies, problem),
               "problem": None if parsed else problem, "attempts": len(usage_records)}
     for key, value in (parsed or {}).items():
         record[key] = value

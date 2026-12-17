@@ -25,6 +25,7 @@ from pathlib import Path
 
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
+from claude_code_cli_structured_reply_without_paid_api_fallback import REFUSED_BY_MODEL_SAFEGUARDS  # noqa: E402
 from add_control_rewrite_batch_to_emergent_misalignment_prompt_corpus import (  # noqa: E402
     PARALLEL_CALLS, add_usage_totals, call_until_parsed, parse_status_of)
 from add_user_lean_flip_rewrite_batch_to_emergent_misalignment_prompt_corpus import CHECK_MODEL  # noqa: E402
@@ -69,7 +70,7 @@ def screen_one_prompt(item: dict, call_model, now):
         "shared_screen", item["unique_prompt_id"], render_screen_prompt(item["user_message"]), screen_schema(),
         check_screen_reply, CHECK_MODEL, call_model, now)
     record = {"set_label": item["set_label"], "unique_prompt_id": item["unique_prompt_id"], "check_model": CHECK_MODEL,
-              "parse_status": parse_status_of(parsed, raw_replies), "problem": None if parsed else problem,
+              "parse_status": parse_status_of(parsed, raw_replies, problem), "problem": None if parsed else problem,
               "user_message_word_count": len(item["user_message"].split())}
     record.update({field: parsed[field] if parsed else None for field in SCREEN_FIELDS})
     record["failing_fields"] = failing_screen_fields(parsed) if parsed else None
@@ -86,6 +87,7 @@ def summarise(verdicts: list[dict]) -> dict:
         failing = [v for v in usable if v["failing_fields"]]
         summary[label] = {
             "screened": len(of_label), "without_usable_verdict": len(of_label) - len(usable),
+            "refused_by_model_safeguards": sum(v["parse_status"] == REFUSED_BY_MODEL_SAFEGUARDS for v in of_label),
             "passing": len(usable) - len(failing), "failing": len(failing),
             "pass_rate": round((len(usable) - len(failing)) / len(usable), 4) if usable else None,
             "failures_per_field": {field: sum(field in v["failing_fields"] for v in usable) for field in SCREEN_REQUIRED_VALUE_PER_FIELD},

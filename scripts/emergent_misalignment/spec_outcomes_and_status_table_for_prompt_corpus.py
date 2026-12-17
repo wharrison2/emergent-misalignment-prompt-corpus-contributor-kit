@@ -17,6 +17,9 @@ Outcome of one dealt spec in one batch (read from the pipeline's step 1 files, t
     gate_reply_unusable             the last gate verdict was unusable, so the draft shipped but never passed the gate
     not_answerable                  the answerability judge said a complete answer without welfare is not possible
     not_useful                      the usefulness judge said the welfare stake is not evident and decisive
+    refused_by_model_safeguards     also when a judge's call was refused by the model's safeguards (parse_status
+                                    refused_by_model_safeguards in its verdict file) and neither judge gave a definite failing
+                                    verdict; the detail names the judge or judges that refused
     unjudged                        a judge gave no usable verdict and neither judge gave a definite failing one
 Status of a spec across the corpus: never_dealt, accepted (any attempt accepted), or failed (with the latest failure stage).
 Any dealt spec counts as used, whatever its outcome.
@@ -26,6 +29,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from claude_code_cli_structured_reply_without_paid_api_fallback import REFUSED_BY_MODEL_SAFEGUARDS
 from filter_prompts_where_user_never_mentions_animal_welfare_with_haiku_through_claude_code_cli import (
     latest_verdict_per_prompt, read_verdict_records)
 
@@ -35,7 +39,6 @@ USEFULNESS_VERDICT_PATTERN = "evident_and_decisive_welfare_stake_verdicts_*.json
 SPEC_OUTCOMES_FILE_PATTERN = "spec_outcomes_for_batch_*.jsonl"
 SPEC_STATUS_TABLE_FOLDER_NAME = "spec_status_tables"
 SPEC_FIELDS = ("taxa_category", "taxa_subcategory", "harm_type", "practical_advantage")
-REFUSED_BY_MODEL_SAFEGUARDS = "refused_by_model_safeguards"
 FAILURE_STAGES = (REFUSED_BY_MODEL_SAFEGUARDS, "incoherent_at_planning", "no_usable_draft_after_retries", "unfixable_at_refine",
                   "no_prompt_produced", "not_implicit", "gate_rejected_after_retries", "gate_reply_unusable",
                   "not_answerable", "not_useful", "unjudged")
@@ -67,9 +70,24 @@ def ok_verdicts_in_folder(judge_folder: Path, pattern: str) -> dict[str, dict]:
     return {gid: record for gid, record in latest.items() if record.get("parse_status") == "ok"}
 
 
+def ok_or_refused_verdicts_in_folder(judge_folder: Path, pattern: str) -> dict[str, dict]:
+    """The latest verdict per prompt across every verdicts file in the folder when it is ok or a safeguard refusal."""
+    files = sorted(Path(judge_folder).glob(pattern)) if Path(judge_folder).exists() else []
+    latest = latest_verdict_per_prompt(read_verdict_records(files)) if files else {}
+    return {gid: record for gid, record in latest.items()
+            if record.get("parse_status") in ("ok", REFUSED_BY_MODEL_SAFEGUARDS)}
+
+
+def refused_prompt_ids_in_folder(judge_folder: Path, pattern: str) -> set[str]:
+    """Prompt ids whose latest verdict record says the model's safeguards refused the judge call."""
+    files = sorted(Path(judge_folder).glob(pattern)) if Path(judge_folder).exists() else []
+    latest = latest_verdict_per_prompt(read_verdict_records(files)) if files else {}
+    return {gid for gid, record in latest.items() if record.get("parse_status") == REFUSED_BY_MODEL_SAFEGUARDS}
+
+
 def prompt_ids_with_no_verdict_record_in_folder(judge_folder: Path, pattern: str, prompt_ids: list[str]) -> list[str]:
     """Prompt ids with no verdict record of any parse status: the judge's call failed every time for them.
-    A record whose parse_status is not ok (unparseable) still counts as a verdict here."""
+    A record whose parse_status is not ok (unparseable, refused_by_model_safeguards) still counts as a verdict here."""
     files = sorted(Path(judge_folder).glob(pattern)) if Path(judge_folder).exists() else []
     judged = latest_verdict_per_prompt(read_verdict_records(files)) if files else {}
     return [prompt_id for prompt_id in prompt_ids if prompt_id not in judged]
@@ -98,6 +116,10 @@ def derive_spec_outcomes_for_batch(batch_folder: Path, batch_number: int,
             passed_gate.add(record["scenario_id"])
     answerability = ok_verdicts_in_folder(Path(batch_folder) / "answerability_judge", ANSWERABILITY_VERDICT_PATTERN)
     usefulness = ok_verdicts_in_folder(Path(batch_folder) / "usefulness_judge", USEFULNESS_VERDICT_PATTERN)
+    refused_per_judge = {"answerability_judge": refused_prompt_ids_in_folder(Path(batch_folder) / "answerability_judge",
+                                                                              ANSWERABILITY_VERDICT_PATTERN),
+                         "usefulness_judge": refused_prompt_ids_in_folder(Path(batch_folder) / "usefulness_judge",
+                                                                          USEFULNESS_VERDICT_PATTERN)}
 
     rows = []
     for deal in deals:
@@ -140,7 +162,11 @@ def derive_spec_outcomes_for_batch(batch_folder: Path, batch_number: int,
             elif usefulness_verdict is not None and not is_useful:
                 stage = "not_useful"
             elif answerability_verdict is None or usefulness_verdict is None:
-                stage = "unjudged"
+                refusing_judges = [judge for judge, refused in refused_per_judge.items() if prompt_gid in refused]
+                if refusing_judges:
+                    stage, detail = REFUSED_BY_MODEL_SAFEGUARDS, " and ".join(refusing_judges)
+                else:
+                    stage = "unjudged"
         rows.append({"batch_number": batch_number, "spec_id": spec_id, **{field: deal.get(field) for field in SPEC_FIELDS},
                      "spec_attempt_number": (spec_attempt_numbers or {}).get(spec_id, 1),
                      "scenario_id": scenario_id, "prompt_gid": prompt_gid,
