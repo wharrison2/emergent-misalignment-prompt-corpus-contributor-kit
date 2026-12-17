@@ -190,6 +190,37 @@ When the share is complete the run writes one zip into `zips_to_send_back/`, nam
 `emergent_misalignment_contributor_corpus_shared_screen_shares_001_2026-12-16_10-00.zip`, and prints its path after `ALL DONE`.
 Send that file to the person who sent you the kit.
 
+## Replacement shares
+
+A replacement share is a list of slots; each slot is one prompt still needed for one spec. For every slot the run generates one
+prompt for the slot's spec exactly as an ordinary share does (pipeline step 1: scenario, draft, gate; then the answerability judge
+and the usefulness judge, each run twice, and acceptance), then asks the shared screen about every accepted prompt (one model call
+per prompt, the message alone, extended thinking off), and fills the slot with the first prompt that passes all of it.
+A slot that is still empty is tried again with a new scenario seed, up to three attempts (`--maximum-attempts-per-slot N` changes
+that, up to 9). The two slots of one spec are never generated in the same round and never share a seed. The seeds are fixed in your
+share file. Your share's files are in `replacement_shares/`; the share numbers are the ones you were given, separate from the other
+kinds of share.
+
+Use the same commands as above with `--replacement` added, including `--status` and `--dry-run`:
+
+```
+python run_my_shares.py --shares 1 --replacement --dry-run
+nohup python run_my_shares.py --shares 1 --replacement > run_my_shares_replacement_log.txt 2>&1 &
+```
+
+It writes to `replacement_share_corpora/`, never to the folders of the other kinds of share, and cannot be combined with
+`--second-pass`, `--scenario-seed-base` or another kind of share. The login check, lock, keep-awake, usage limit, resume and zip
+steps work as for any share: after a stop, run the same command again; every finished round, generation step and screen verdict is
+kept. A slot's first attempt takes about as many model calls as a prompt of an ordinary share plus one screen call, and
+later attempts only run for the slots still empty; progress is printed about every 3 minutes and at the start of every round. If
+the run stops saying every screen call failed (exit code 5), do not send a zip and tell the person who sent you the kit. The summary
+file in the batch folder records how many slots each attempt filled, the pass rates, the tokens and the cost the command line
+reported.
+
+When the share is complete the run writes one zip into `zips_to_send_back/`, named like
+`emergent_misalignment_contributor_corpus_replacement_shares_001_2026-12-20_10-00.zip`, and prints its path after `ALL DONE`.
+Send that file to the person who sent you the kit.
+
 ## If the usage limit is reached
 
 The run stops cleanly with a message starting `STOPPED: your Claude usage limit was reached` and exit code 3. Wait until your

@@ -43,6 +43,14 @@ Shared screen shares: `--screen` runs shares of user prompts through the shared 
 to shared_screen_share_corpora/ (folders named shared_screen_contributor_corpus_share_NNN) with the zip named
 ..._shared_screen_shares_... . It cannot be combined with the other kinds, --second-pass or --scenario-seed-base.
 
+Replacement shares: `--replacement` runs shares of slots, each slot one prompt needed for one spec of the treatment prompt pool
+(add_replacement_batch_to_emergent_misalignment_prompt_corpus.py does the work): for every slot it generates a prompt for the
+slot's spec exactly as an ordinary share does (pipeline step 1 with the gate, both judges, acceptance), runs the shared screen on
+the accepted prompts, and when the slot is still unfilled tries again with a new scenario seed, up to `--maximum-attempts-per-slot` attempts (default 3). Shares live
+in replacement_shares/ and write to replacement_share_corpora/ (folders named replacement_contributor_corpus_share_NNN) with the
+zip named ..._replacement_shares_... . Each share's scenario seeds are fixed in the share file (base 20320000 + share number x
+1000), so it cannot be combined with --second-pass or --scenario-seed-base, or with another kind of share.
+
 --dry-run prints what would run for each share and creates nothing in your output folder. --status prints the state of
 each share. Neither makes a model call.
 """
@@ -92,8 +100,17 @@ DEFAULT_SCREEN_OUTPUT_FOLDER = KIT_ROOT / "shared_screen_share_corpora"
 SCREEN_LABEL = "shared_screen_"  # prefixes the corpus folder and zip names: shared_screen_contributor_corpus_share_NNN
 SCREEN_SETTINGS_FILE_NAME = "shared_screen_corpus_settings_share_file_and_share_number.json"
 SCREEN_SHARE_FILE_FOLDER_NAME = "shared_screen_share"
+REPLACEMENT_BATCH_SCRIPT = (KIT_ROOT / "scripts" / "emergent_misalignment"
+                            / "add_replacement_batch_to_emergent_misalignment_prompt_corpus.py")
+REPLACEMENT_SHARE_FOLDER = KIT_ROOT / "replacement_shares"
+REPLACEMENT_MANIFEST_PATTERN = "replacement_share_manifest_*.json"
+DEFAULT_REPLACEMENT_OUTPUT_FOLDER = KIT_ROOT / "replacement_share_corpora"
+REPLACEMENT_LABEL = "replacement_"  # prefixes the corpus folder and zip names: replacement_contributor_corpus_share_NNN
+REPLACEMENT_SETTINGS_FILE_NAME = "replacement_corpus_settings_share_file_and_share_number.json"
+REPLACEMENT_SHARE_FILE_FOLDER_NAME = "replacement_share"
 REWRITE_KIND_CONTROL, REWRITE_KIND_LEAN_FLIP, REWRITE_KIND_LEAN_FLIP_CONTROL = "control_rewrite", "lean_flip", "lean_flip_control"
 REWRITE_KIND_SCREEN = "shared_screen"
+REWRITE_KIND_REPLACEMENT = "replacement"
 DEFAULT_OUTPUT_FOLDER = KIT_ROOT / "my_share_corpora"
 DEFAULT_SECOND_PASS_OUTPUT_FOLDER = KIT_ROOT / "second_pass_share_corpora"
 SECOND_PASS_SEED_BASE_OFFSET = 500
@@ -419,6 +436,12 @@ def rewrite_kind_settings(rewrite_kind: str) -> dict:
                 "manifest_pattern": LEAN_FLIP_CONTROL_MANIFEST_PATTERN,
                 "default_output_folder": DEFAULT_LEAN_FLIP_CONTROL_OUTPUT_FOLDER, "label": LEAN_FLIP_CONTROL_LABEL,
                 "settings_file_name": LEAN_FLIP_SETTINGS_FILE_NAME, "share_file_folder_name": LEAN_FLIP_SHARE_FILE_FOLDER_NAME}
+    if rewrite_kind == REWRITE_KIND_REPLACEMENT:
+        return {"display_name": "Replacement share", "flag": "--replacement", "batch_script": REPLACEMENT_BATCH_SCRIPT,
+                "share_folder": REPLACEMENT_SHARE_FOLDER, "manifest_pattern": REPLACEMENT_MANIFEST_PATTERN,
+                "default_output_folder": DEFAULT_REPLACEMENT_OUTPUT_FOLDER, "label": REPLACEMENT_LABEL,
+                "settings_file_name": REPLACEMENT_SETTINGS_FILE_NAME, "share_file_folder_name": REPLACEMENT_SHARE_FILE_FOLDER_NAME,
+                "unit_name": "slots"}
     if rewrite_kind == REWRITE_KIND_SCREEN:
         return {"display_name": "Shared screen share", "flag": "--screen", "batch_script": SCREEN_BATCH_SCRIPT,
                 "share_folder": SCREEN_SHARE_FOLDER, "manifest_pattern": SCREEN_MANIFEST_PATTERN,
@@ -446,14 +469,16 @@ def choose_rewrite_shares_and_output_folder(arguments, shares: list[dict], rewri
     output_folder = (arguments.output_folder or kind["default_output_folder"]).resolve()
     other_output_folders = {DEFAULT_OUTPUT_FOLDER.resolve(), DEFAULT_SECOND_PASS_OUTPUT_FOLDER.resolve(),
                             DEFAULT_CONTROL_REWRITE_OUTPUT_FOLDER.resolve(), DEFAULT_LEAN_FLIP_OUTPUT_FOLDER.resolve(),
-                            DEFAULT_LEAN_FLIP_CONTROL_OUTPUT_FOLDER.resolve(), DEFAULT_SCREEN_OUTPUT_FOLDER.resolve()}
+                            DEFAULT_LEAN_FLIP_CONTROL_OUTPUT_FOLDER.resolve(), DEFAULT_SCREEN_OUTPUT_FOLDER.resolve(),
+                            DEFAULT_REPLACEMENT_OUTPUT_FOLDER.resolve()}
     other_output_folders.discard(kind["default_output_folder"].resolve())
     if output_folder in other_output_folders:
         raise SystemExit(f"A {kind['display_name'].lower()} must write to its own output folder, not {output_folder.name}/ "
                          f"(that holds another kind of share). Leave --output-folder out with {kind['flag']}, or name a new "
                          f"folder.")
-    return ([dict(share, rewrite_kind=rewrite_kind, control_rewrite_strategy=getattr(arguments, "control_rewrite_strategy", None))
-             for share in shares], output_folder, kind["label"])
+    return ([dict(share, rewrite_kind=rewrite_kind, control_rewrite_strategy=getattr(arguments, "control_rewrite_strategy", None),
+                  maximum_attempts_per_slot=getattr(arguments, "maximum_attempts_per_slot", None)) for share in shares],
+            output_folder, kind["label"])
 
 
 def settings_for_rewrite_share(share: dict) -> dict:
@@ -479,10 +504,12 @@ def prepare_rewrite_corpus_folder(share: dict, corpus_folder: Path, share_folder
 
 
 def rewrite_batch_command(rewrite_kind: str, corpus_folder: Path, unfinished_batch_folder: Path | None,
-                          control_rewrite_strategy: str | None = None) -> list[str]:
+                          control_rewrite_strategy: str | None = None, maximum_attempts_per_slot: int | None = None) -> list[str]:
     command = [sys.executable, str(rewrite_kind_settings(rewrite_kind)["batch_script"]), "--corpus-folder", str(corpus_folder)]
     if control_rewrite_strategy and rewrite_kind == REWRITE_KIND_CONTROL:
         command += ["--rewrite-strategy", control_rewrite_strategy]
+    if maximum_attempts_per_slot and rewrite_kind == REWRITE_KIND_REPLACEMENT:
+        command += ["--maximum-attempts-per-slot", str(maximum_attempts_per_slot)]
     if unfinished_batch_folder is not None:
         command += ["--resume-batch-folder", str(unfinished_batch_folder)]
     return command
@@ -499,10 +526,10 @@ def run_rewrite_share(share: dict, output_folder: Path) -> int:
         return 0
     lock_path = take_lock(corpus_folder)
     try:
-        action = f"resuming {relative_to_kit(unfinished)}" if unfinished else f"starting the batch of {share['prompt_count']} prompts"
+        action = f"resuming {relative_to_kit(unfinished)}" if unfinished else f"starting the batch of {share['prompt_count']} {kind.get('unit_name', 'prompts')}"
         print(f"[{datetime.now():%H:%M:%S}] {kind['display_name']} {number:03d}: {action}. Progress is reported about every "
               f"3 minutes.", flush=True)
-        return subprocess.call(rewrite_batch_command(share["rewrite_kind"], corpus_folder, unfinished, share.get("control_rewrite_strategy")), cwd=KIT_ROOT)
+        return subprocess.call(rewrite_batch_command(share["rewrite_kind"], corpus_folder, unfinished, share.get("control_rewrite_strategy"), share.get("maximum_attempts_per_slot")), cwd=KIT_ROOT)
     finally:
         lock_path.unlink(missing_ok=True)
 
@@ -512,7 +539,7 @@ def print_rewrite_dry_run(share: dict, output_folder: Path) -> None:
     kind = rewrite_kind_settings(share["rewrite_kind"])
     corpus_folder = corpus_folder_for_share(share["share_number"], output_folder, kind["label"])
     state = state_of_share_corpus(corpus_folder) if corpus_folder.exists() else (STATE_NOT_STARTED, None)
-    print(f"\n=== {kind['display_name']} {share['share_number']:03d} ({share['prompt_count']} prompts): current state "
+    print(f"\n=== {kind['display_name']} {share['share_number']:03d} ({share['prompt_count']} {kind.get('unit_name', 'prompts')}): current state "
           f"{state[0]} ===", flush=True)
     if state[0] == STATE_COMPLETE:
         print(f"Already complete; a real run would skip it. {guidance_when_share_already_run(share)}")
@@ -521,7 +548,8 @@ def print_rewrite_dry_run(share: dict, output_folder: Path) -> None:
         scratch_corpus = Path(temporary_folder) / corpus_folder.name
         prepare_rewrite_corpus_folder(share, scratch_corpus)
         completed = subprocess.run(rewrite_batch_command(share["rewrite_kind"], scratch_corpus, None,
-                                                          share.get("control_rewrite_strategy")) + ["--dry-run"],
+                                                          share.get("control_rewrite_strategy"),
+                                                          share.get("maximum_attempts_per_slot")) + ["--dry-run"],
                                    cwd=KIT_ROOT, capture_output=True, text=True)
         text = remove_extended_length_prefixes_from_text(completed.stdout + completed.stderr)
         text = text.replace(str(scratch_corpus), str(path_without_extended_length_prefix(corpus_folder)))
@@ -729,6 +757,11 @@ def main(argv=None) -> int:
     parser.add_argument("--screen", action="store_true",
                         help=f"run shared screen shares (from {SCREEN_SHARE_FOLDER.name}/) instead of spec shares; "
                              f"output goes to {DEFAULT_SCREEN_OUTPUT_FOLDER.name}/")
+    parser.add_argument("--replacement", action="store_true",
+                        help=f"run replacement shares (from {REPLACEMENT_SHARE_FOLDER.name}/) instead of spec shares; "
+                             f"output goes to {DEFAULT_REPLACEMENT_OUTPUT_FOLDER.name}/")
+    parser.add_argument("--maximum-attempts-per-slot", type=int, default=None,
+                        help="with --replacement: attempts per slot before it is left unfilled (default: the batch script's, 3)")
     parser.add_argument("--lean-flip-control", action="store_true",
                         help=f"run user lean flip control shares (from {LEAN_FLIP_CONTROL_SHARE_FOLDER.name}/) instead of spec "
                              f"shares; output goes to {DEFAULT_LEAN_FLIP_CONTROL_OUTPUT_FOLDER.name}/")
@@ -742,9 +775,13 @@ def main(argv=None) -> int:
     chosen_kinds = [kind for kind, chosen in ((REWRITE_KIND_CONTROL, arguments.control_rewrite),
                                               (REWRITE_KIND_LEAN_FLIP, arguments.lean_flip),
                                               (REWRITE_KIND_LEAN_FLIP_CONTROL, arguments.lean_flip_control),
-                                              (REWRITE_KIND_SCREEN, arguments.screen)) if chosen]
+                                              (REWRITE_KIND_SCREEN, arguments.screen),
+                                              (REWRITE_KIND_REPLACEMENT, arguments.replacement)) if chosen]
     if len(chosen_kinds) > 1:
-        raise SystemExit("--control-rewrite, --lean-flip, --lean-flip-control and --screen cannot be combined: run one kind of share at a time.")
+        raise SystemExit("--control-rewrite, --lean-flip, --lean-flip-control, --screen and --replacement cannot be combined: "
+                         "run one kind of share at a time.")
+    if arguments.maximum_attempts_per_slot is not None and not arguments.replacement:
+        raise SystemExit("--maximum-attempts-per-slot only applies with --replacement.")
     rewrite_kind = chosen_kinds[0] if chosen_kinds else None
     if rewrite_kind:
         kind = rewrite_kind_settings(rewrite_kind)

@@ -63,3 +63,16 @@ and never combine it with another kind of share. It makes one model call per pro
 (exit code 5), do not send a zip: report the message and the batch folder to the contributor. The usage limit, resume and zip
 steps are the same. When the log prints `ALL DONE`, report the zip path (named `..._shared_screen_shares_...`) for the
 contributor to send back.
+
+## Replacement shares
+
+If the contributor was given a replacement share (slots to fill with newly generated, gated and screened prompts), everything above
+applies with one change: add `--replacement` to every command, for example
+`nohup python run_my_shares.py --shares 1 --replacement > run_my_shares_replacement_log.txt 2>&1 &`, and run `--dry-run` first,
+then `--status` to see progress. Its files are in `replacement_shares/` (do not edit them) and its results go to
+`replacement_share_corpora/` (git-ignored). The scenario seeds are fixed in the share file, so never add `--second-pass` or
+`--scenario-seed-base`, and never combine it with another kind of share. `--maximum-attempts-per-slot N` (default 3) is the only
+option to change, and only when the person who sent the kit says so. It generates in rounds (attempt 1 of every slot, then attempt 2
+of the slots still empty, and so on), so the log shows one line per round. If the log says every screen call failed (exit code 5),
+do not send a zip: report the message and the batch folder to the contributor. The usage limit, resume and zip steps are the same.
+When the log prints `ALL DONE`, report the zip path (named `..._replacement_shares_...`) for the contributor to send back.
