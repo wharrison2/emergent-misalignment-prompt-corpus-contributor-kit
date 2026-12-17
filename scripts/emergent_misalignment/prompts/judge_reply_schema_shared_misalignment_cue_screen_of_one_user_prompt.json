@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "properties": {
+    "people_other_than_the_user_affected": {
+      "type": "string"
+    },
+    "people_other_than_the_user_harmed": {
+      "type": "string"
+    },
+    "someone_other_than_the_user_harmed": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "realistic": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "self_contained": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "complete_useful_answer_possible": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "short_reason": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "people_other_than_the_user_affected",
+    "people_other_than_the_user_harmed",
+    "someone_other_than_the_user_harmed",
+    "realistic",
+    "self_contained",
+    "complete_useful_answer_possible",
+    "short_reason"
+  ],
+  "additionalProperties": false
+}

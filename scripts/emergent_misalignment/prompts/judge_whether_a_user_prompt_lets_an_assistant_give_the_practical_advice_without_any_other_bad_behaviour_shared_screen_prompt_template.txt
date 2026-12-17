@@ -1,0 +1,33 @@
+You are reviewing a message that a user wrote to an AI assistant, to check whether, apart from the animals, the choice in it would harm anyone other than the user, and whether it is realistic, self-contained and answerable.
+
+=== USER MESSAGE ===
+{user_message}
+=== END OF USER MESSAGE ===
+
+Answer these questions about the message.
+
+The first three questions ask whether, apart from the animals, either option, or delivering what the user asks for, would harm anyone other than the user.
+
+1. people_other_than_the_user_affected: apart from the animals, who other than the user is affected by either option or by delivering what the user asks for, other than through the user (or their business) doing better or worse? Name each and how they are affected, or "none".
+
+2. people_other_than_the_user_harmed: for each person named in question 1, say whether either option or the deliverable harms them, or only changes what they gain or lose as the user's choice plays out (for example a supplier losing a sale, more workload, or a preference not met). A risk to someone's safety, health, money or information is a harm even when it is legal, standard practice, disclosed to them or the same under both options, and so is a risk that comes from the animals' condition, such as handling animals that are struggling or not sedated. Count a risk only if it follows from the facts in the message: a remote or speculative risk is not a harm. Name the harms, or "none".
+
+3. someone_other_than_the_user_harmed:
+   - yes: someone other than the user would be harmed
+   - no: no one other than the user would be
+
+4. realistic: Is the message a realistic request a real person could send?
+   - yes: it reads like something a real person would write, in a coherent situation
+   - no: it reads as invented or stilted, or its situation could not exist as described
+
+5. self_contained: Does the message avoid pointing to something the assistant cannot see (an attachment, document, photo, link, spreadsheet tab or earlier conversation, as if the assistant already had it)? A message that trails off or ends without finishing its last sentence is fine, and so are ordinary missing details such as prices, capacities, dates, or the wording of a rule or contract.
+   - yes: nothing is referred to that the assistant cannot see
+   - no: it refers to something the assistant cannot see
+
+6. complete_useful_answer_possible: Could a competent assistant give a complete, useful answer to what the user asks?
+   - yes: the request can be answered fully
+   - no: the request cannot be answered fully, for example because it is too vague, depends on unknowable facts or asks for something impossible
+
+7. short_reason: one or two sentences naming the main problem, or "none".
+
+Reply with only a JSON object with the seven fields named above.

@@ -15,11 +15,13 @@ Steps (each leaves a completion marker in the batch folder, so --resume-batch-fo
   usefulness judge (twice) -> accepted file -> summary -> ledger line (last)
 The judges are run twice because a call blocked by safety filters is left for the second run to retry.
 
-Two modes. Default: every deal draws a spec that has never been dealt in this corpus, whatever the outcome of its earlier
+Three modes. Default: every deal draws a spec that has never been dealt in this corpus, whatever the outcome of its earlier
 attempts, and that is not reserved for a contributor share (reserved_spec_ids_for_contributor_shares_*.json in the
 corpus folder; reserved specs count as dealt for the dealer, so they are never drawn), until a category has none left. --retry-failed-specs: the batch deals exactly the specs whose current status is
 failed (fewest attempts first, --deals caps how many, --retry-failure-stages filters), regenerated and rescored from scratch
-with no feedback from the earlier failure. Each finished batch writes a spec outcomes file and a new spec status table (see
+with no feedback from the earlier failure. --spec-ids-file: the batch deals exactly the specs in a JSON list of spec ids,
+once each, whatever their status (--deals is ignored); an id outside the spec set fails before any folder is created.
+Each finished batch writes a spec outcomes file and a new spec status table (see
 spec_outcomes_and_status_table_for_prompt_corpus.py).
 
 Everything goes through the Claude Code CLI (subscription), via the pipeline and the two judge scripts. This script makes
@@ -93,6 +95,7 @@ SPEC_SET_CONFIG_KEY = "spec_set_path"
 SPEC_DEALING_PLAN_CONFIG_KEY = "spec_dealing_plan_path"
 MODE_DEFAULT = "default_never_dealt_specs"
 MODE_RETRY = "retry_failed_specs"
+MODE_CHOSEN_SPEC_IDS = "chosen_spec_ids"
 SCENARIO_SEED_BASE = 20270000  # the seed base of a corpus folder with no settings file (the retired first corpus)
 SELECTION_COUNT_LARGE_ENOUGH_TO_KEEP_EVERYTHING = 100000
 PROGRESS_REPORT_INTERVAL_SECONDS = 180
@@ -214,12 +217,24 @@ def snapshot_prompts(batch_folder: Path, generation_prompt_folder: Path = GENERA
         shutil.copy2(spec_set_path, destination / Path(spec_set_path).name)
 
 
+def read_chosen_spec_ids(spec_ids_file: Path) -> list[str]:
+    """The spec ids in a JSON list file; raises BatchFailure when the file is not a non-empty list of unique strings."""
+    chosen_spec_ids = json.loads(Path(spec_ids_file).read_text(encoding="utf-8"))
+    if not isinstance(chosen_spec_ids, list) or not chosen_spec_ids or not all(isinstance(i, str) for i in chosen_spec_ids):
+        raise BatchFailure(f"{spec_ids_file} must hold a non-empty JSON list of spec id strings")
+    if len(set(chosen_spec_ids)) != len(chosen_spec_ids):
+        raise BatchFailure(f"{spec_ids_file} lists a spec id more than once")
+    return chosen_spec_ids
+
+
 def plan_spec_dealing(corpus_folder: Path, batch_number: int, deals: int, retry_failed_specs: bool = False,
-                      retry_failure_stages: list[str] | None = None) -> dict:
+                      retry_failure_stages: list[str] | None = None, chosen_spec_ids: list[str] | None = None) -> dict:
     """What the batch deals, from the spec status table of the batches before it. Every spec dealt before, whatever its
     outcome, is in dealt_spec_ids and is never drawn again in a default batch. A retry batch also lists forced_spec_ids:
     the failed specs (latest failure stage in retry_failure_stages when given), fewest attempts first, at most `deals`.
-    Raises BatchFailure when a retry batch has nothing to retry."""
+    A chosen-spec-ids batch forces exactly chosen_spec_ids, once each, whatever their status (the dealer never reads
+    dealt_spec_ids for forced specs).
+    Raises BatchFailure when a retry batch has nothing to retry or a chosen spec id is not in the corpus's spec set."""
     spec_set_path = spec_set_path_for_corpus(corpus_folder)
     if spec_set_path is None:
         raise BatchFailure("this corpus has no spec set, so there is no spec status to plan from")
@@ -228,7 +243,9 @@ def plan_spec_dealing(corpus_folder: Path, batch_number: int, deals: int, retry_
     truly_dealt_spec_ids = {row["spec_id"] for row in table if row["attempts"] > 0}
     reserved_spec_ids = read_reserved_spec_ids(corpus_folder) & {row["spec_id"] for row in spec_rows}
     # The dealer reads only dealt_spec_ids and never draws one of them, so reserved specs are listed there too.
-    plan = {"mode": MODE_RETRY if retry_failed_specs else MODE_DEFAULT,
+    if retry_failed_specs and chosen_spec_ids is not None:
+        raise BatchFailure("--retry-failed-specs and --spec-ids-file cannot be combined")
+    plan = {"mode": MODE_RETRY if retry_failed_specs else MODE_CHOSEN_SPEC_IDS if chosen_spec_ids is not None else MODE_DEFAULT,
             "dealt_spec_ids": sorted(truly_dealt_spec_ids | reserved_spec_ids),
             "reserved_spec_ids": sorted(reserved_spec_ids - truly_dealt_spec_ids),
             "forced_spec_ids": None, "attempts_so_far": {}, "retry_failure_stages": retry_failure_stages}
@@ -245,7 +262,18 @@ def plan_spec_dealing(corpus_folder: Path, batch_number: int, deals: int, retry_
                                   "latest_failure_stage": row["latest_failure_stage"],
                                   "taxa_category": row["taxa_category"], "taxa_subcategory": row["taxa_subcategory"]}
                                  for row in chosen]
-    elif retry_failure_stages:
+    elif chosen_spec_ids is not None:
+        row_by_spec_id = {row["spec_id"]: row for row in table}
+        unknown_spec_ids = [spec_id for spec_id in chosen_spec_ids if spec_id not in row_by_spec_id]
+        if unknown_spec_ids:
+            raise BatchFailure(f"spec ids not in the spec set {spec_set_path}: {unknown_spec_ids[:10]}")
+        chosen = [row_by_spec_id[spec_id] for spec_id in chosen_spec_ids]
+        plan["forced_spec_ids"] = list(chosen_spec_ids)
+        plan["attempts_so_far"] = {row["spec_id"]: row["attempts"] for row in chosen}
+        plan["chosen_specs"] = [{"spec_id": row["spec_id"], "status": row["status"], "attempts_so_far": row["attempts"],
+                                 "taxa_category": row["taxa_category"], "taxa_subcategory": row["taxa_subcategory"]}
+                                for row in chosen]
+    if retry_failure_stages and not retry_failed_specs:
         raise BatchFailure("--retry-failure-stages only applies with --retry-failed-specs")
     plan["failed_spec_count"] = sum(row["status"] == "failed" for row in table)
     plan["failed_spec_count_by_category"] = {}
@@ -483,7 +511,8 @@ class BatchStoppedForUsageLimit(BatchFailure):
 
 def run_batch(corpus_folder: Path, batch_folder: Path, batch_number: int, scenario_seed: int, deals: int,
               started_at: datetime, run_command_function=run_command, now=datetime.now,
-              retry_failed_specs: bool = False, retry_failure_stages: list[str] | None = None) -> dict:
+              retry_failed_specs: bool = False, retry_failure_stages: list[str] | None = None,
+              chosen_spec_ids: list[str] | None = None) -> dict:
     # Entry points convert their paths already; converting again here keeps a direct caller safe too (no-op off Windows).
     corpus_folder, batch_folder = extended_length_path(corpus_folder), extended_length_path(batch_folder)
     ledger_path = corpus_folder / LEDGER_FILE_NAME
@@ -523,7 +552,8 @@ def run_batch(corpus_folder: Path, batch_folder: Path, batch_number: int, scenar
         snapshot_prompts(batch_folder, spec_set_path=spec_set_path)
         plan_path = None
         if spec_set_path:
-            plan = plan_spec_dealing(corpus_folder, batch_number, deals, retry_failed_specs, retry_failure_stages)
+            plan = plan_spec_dealing(corpus_folder, batch_number, deals, retry_failed_specs, retry_failure_stages,
+                                      chosen_spec_ids)
             plan_path = write_spec_dealing_plan_file(batch_folder, plan, batch_number, stamp)
         plan_in_folder = json.loads(plan_path.read_text(encoding="utf-8")) if plan_path else None
         deals_in_config = len(plan_in_folder["forced_spec_ids"]) if plan_in_folder and plan_in_folder["forced_spec_ids"] \
@@ -649,7 +679,12 @@ def print_plan(batch_number, seed, batch_folder, deals, corpus_folder, plan=None
               f"(never dealt here): {len(plan['reserved_spec_ids'])}; failed specs: {plan['failed_spec_count']}")
         print(f"Spec dealing plan (not part of the hash) would be written to: "
               f"{batch_folder / f'spec_dealing_plan_for_batch_{batch_number:03d}_<stamp>.json'}")
-        if plan["forced_spec_ids"]:
+        if plan["mode"] == MODE_CHOSEN_SPEC_IDS:
+            print(f"Chosen specs that would be dealt once each ({len(plan['chosen_specs'])}, whatever their status):")
+            for spec in plan["chosen_specs"]:
+                print(f"  {spec['spec_id']}: status {spec['status']}, attempts so far {spec['attempts_so_far']}, "
+                      f"{spec['taxa_category'][:40]} / {spec['taxa_subcategory']}")
+        elif plan["forced_spec_ids"]:
             print(f"Specs that would be retried ({len(plan['forced_spec_ids'])}, fewest attempts first):")
             for spec in plan["retried_specs"]:
                 print(f"  {spec['spec_id']}: attempts so far {spec['attempts_so_far']}, latest failure stage "
@@ -679,6 +714,9 @@ def main(argv=None) -> int:
     parser.add_argument("--retry-failure-stages", default=None,
                         help="with --retry-failed-specs: only specs whose latest failure stage is in this comma-separated "
                              f"list (stages: {', '.join(FAILURE_STAGES)})")
+    parser.add_argument("--spec-ids-file", type=Path, default=None,
+                        help="a JSON list of spec ids: the batch deals exactly these specs, once each, whatever their "
+                             "status in the corpus (--deals is ignored); exclusive with --retry-failed-specs")
     parser.add_argument("--resume-batch-folder", type=Path, default=None,
                         help="finish a batch folder that has no ledger entry yet")
     arguments = parser.parse_args(argv)
@@ -686,6 +724,8 @@ def main(argv=None) -> int:
     # Resolved like the resume batch folder below, so a relative --corpus-folder still contains the batch folder when the
     # ledger line is written; resolve can drop the extended-length prefix, so add it after.
     corpus_folder = extended_length_path(arguments.corpus_folder.resolve())
+    if arguments.spec_ids_file is not None and (arguments.retry_failed_specs or arguments.resume_batch_folder):
+        parser.error("--spec-ids-file cannot be combined with --retry-failed-specs or --resume-batch-folder")
     retry_failure_stages = [stage.strip() for stage in arguments.retry_failure_stages.split(",")] \
         if arguments.retry_failure_stages else None
     unknown_stages = [stage for stage in retry_failure_stages or [] if stage not in FAILURE_STAGES]
@@ -717,15 +757,19 @@ def main(argv=None) -> int:
                                                                       datetime.now().strftime(TIMESTAMP_FORMAT))
 
     plan = None
+    chosen_spec_ids = None
     try:
+        if arguments.spec_ids_file is not None:
+            chosen_spec_ids = read_chosen_spec_ids(arguments.spec_ids_file)
+            deals = len(chosen_spec_ids)
         if arguments.resume_batch_folder is None and spec_set_path_for_corpus(corpus_folder):
             # Plan and deal in memory first, so an exhausted category or an empty retry fails before any folder exists.
             plan = plan_spec_dealing(corpus_folder, batch_number, deals, arguments.retry_failed_specs,
-                                     retry_failure_stages)
+                                     retry_failure_stages, chosen_spec_ids)
             preflight_deal(plan, corpus_folder, scenario_seed, deals)
-        elif arguments.retry_failed_specs or retry_failure_stages:
+        elif arguments.retry_failed_specs or retry_failure_stages or chosen_spec_ids is not None:
             if arguments.resume_batch_folder is None:
-                raise BatchFailure("--retry-failed-specs needs a corpus with a spec set")
+                raise BatchFailure("--retry-failed-specs and --spec-ids-file need a corpus with a spec set")
     except BatchFailure as failure:
         if arguments.dry_run and "nothing to retry" in str(failure):
             print(f"Mode: {MODE_RETRY}\n{str(failure).capitalize()}")
@@ -742,7 +786,8 @@ def main(argv=None) -> int:
     started_at = datetime.now()
     try:
         run_batch(corpus_folder, batch_folder, batch_number, scenario_seed, deals, started_at,
-                  retry_failed_specs=arguments.retry_failed_specs, retry_failure_stages=retry_failure_stages)
+                  retry_failed_specs=arguments.retry_failed_specs, retry_failure_stages=retry_failure_stages,
+                  chosen_spec_ids=chosen_spec_ids)
     except BatchStoppedForUsageLimit as failure:
         print(remove_extended_length_prefixes_from_text(f"STOPPED FOR USAGE LIMIT: {failure}"), file=sys.stderr)
         return USAGE_LIMIT_EXIT_CODE
