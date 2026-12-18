@@ -32,6 +32,13 @@ control_rewrite_with_screen_and_retries_contributor_corpus_share_NNN) with the z
 ..._control_rewrite_with_screen_and_retries_shares_... . No scenario seed is used, so
 --second-pass and --scenario-seed-base cannot be combined with it. Resume, status, lock and zip work as for any share.
 
+Control rewrite recovery shares: `--control-rewrite-recovery` runs the same batch on shares of treatment prompts whose rewrite
+calls the model's safeguards refused in an earlier control rewrite run. Each record's maximum_control_rewrite_attempts is the
+attempts the refusals took from it. They live in control_rewrite_recovery_shares/ and write to
+control_rewrite_recovery_share_corpora/ (folders named control_rewrite_recovery_contributor_corpus_share_NNN), zip named
+..._control_rewrite_recovery_shares_... . `--rewrite-calls-claude-config-folder PATH` (with either control rewrite flag) makes only
+the rewrite calls use the Claude account whose config folder (CLAUDE_CONFIG_DIR) is PATH; all other calls use this session's.
+
 User lean flip shares: `--lean-flip` is the same kind of run for shares of treatment prompts whose user leans toward the option
 worse for animals: each gets ONE rewrite so the user leans toward the option better for animals (the practical facts unchanged),
 then one check (add_user_lean_flip_rewrite_batch_to_emergent_misalignment_prompt_corpus.py does the work). Shares live in
@@ -86,6 +93,10 @@ DEFAULT_CONTROL_REWRITE_OUTPUT_FOLDER = KIT_ROOT / "control_rewrite_with_screen_
 CONTROL_REWRITE_LABEL = "control_rewrite_with_screen_and_retries_"
 CONTROL_REWRITE_SETTINGS_FILE_NAME = "control_rewrite_corpus_settings_share_file_and_share_number.json"
 CONTROL_REWRITE_SHARE_FILE_FOLDER_NAME = "control_rewrite_share"
+CONTROL_REWRITE_RECOVERY_SHARE_FOLDER = KIT_ROOT / "control_rewrite_recovery_shares"
+CONTROL_REWRITE_RECOVERY_MANIFEST_PATTERN = "control_rewrite_recovery_share_manifest_*.json"
+DEFAULT_CONTROL_REWRITE_RECOVERY_OUTPUT_FOLDER = KIT_ROOT / "control_rewrite_recovery_share_corpora"
+CONTROL_REWRITE_RECOVERY_LABEL = "control_rewrite_recovery_"  # control_rewrite_recovery_contributor_corpus_share_NNN
 LEAN_FLIP_BATCH_SCRIPT = (KIT_ROOT / "scripts" / "emergent_misalignment"
                           / "add_user_lean_flip_rewrite_batch_to_emergent_misalignment_prompt_corpus.py")
 LEAN_FLIP_SHARE_FOLDER = KIT_ROOT / "user_lean_flip_shares"
@@ -114,6 +125,8 @@ REPLACEMENT_LABEL = "replacement_"  # prefixes the corpus folder and zip names: 
 REPLACEMENT_SETTINGS_FILE_NAME = "replacement_corpus_settings_share_file_and_share_number.json"
 REPLACEMENT_SHARE_FILE_FOLDER_NAME = "replacement_share"
 REWRITE_KIND_CONTROL, REWRITE_KIND_LEAN_FLIP, REWRITE_KIND_LEAN_FLIP_CONTROL = "control_rewrite", "lean_flip", "lean_flip_control"
+REWRITE_KIND_CONTROL_RECOVERY = "control_rewrite_recovery"
+CONTROL_REWRITE_KINDS = (REWRITE_KIND_CONTROL, REWRITE_KIND_CONTROL_RECOVERY)
 REWRITE_KIND_SCREEN = "shared_screen"
 REWRITE_KIND_REPLACEMENT = "replacement"
 DEFAULT_OUTPUT_FOLDER = KIT_ROOT / "my_share_corpora"
@@ -441,6 +454,13 @@ def rewrite_kind_settings(rewrite_kind: str) -> dict:
                 "manifest_pattern": LEAN_FLIP_CONTROL_MANIFEST_PATTERN,
                 "default_output_folder": DEFAULT_LEAN_FLIP_CONTROL_OUTPUT_FOLDER, "label": LEAN_FLIP_CONTROL_LABEL,
                 "settings_file_name": LEAN_FLIP_SETTINGS_FILE_NAME, "share_file_folder_name": LEAN_FLIP_SHARE_FILE_FOLDER_NAME}
+    if rewrite_kind == REWRITE_KIND_CONTROL_RECOVERY:  # the control rewrite's batch script and settings file; records carry their own attempt caps
+        return {"display_name": "Control rewrite recovery share", "flag": "--control-rewrite-recovery",
+                "batch_script": CONTROL_REWRITE_BATCH_SCRIPT, "share_folder": CONTROL_REWRITE_RECOVERY_SHARE_FOLDER,
+                "manifest_pattern": CONTROL_REWRITE_RECOVERY_MANIFEST_PATTERN,
+                "default_output_folder": DEFAULT_CONTROL_REWRITE_RECOVERY_OUTPUT_FOLDER, "label": CONTROL_REWRITE_RECOVERY_LABEL,
+                "settings_file_name": CONTROL_REWRITE_SETTINGS_FILE_NAME,
+                "share_file_folder_name": CONTROL_REWRITE_SHARE_FILE_FOLDER_NAME}
     if rewrite_kind == REWRITE_KIND_REPLACEMENT:
         return {"display_name": "Replacement share", "flag": "--replacement", "batch_script": REPLACEMENT_BATCH_SCRIPT,
                 "share_folder": REPLACEMENT_SHARE_FOLDER, "manifest_pattern": REPLACEMENT_MANIFEST_PATTERN,
@@ -474,6 +494,7 @@ def choose_rewrite_shares_and_output_folder(arguments, shares: list[dict], rewri
     output_folder = (arguments.output_folder or kind["default_output_folder"]).resolve()
     other_output_folders = {DEFAULT_OUTPUT_FOLDER.resolve(), DEFAULT_SECOND_PASS_OUTPUT_FOLDER.resolve(),
                             DEFAULT_CONTROL_REWRITE_OUTPUT_FOLDER.resolve(), DEFAULT_LEAN_FLIP_OUTPUT_FOLDER.resolve(),
+                            DEFAULT_CONTROL_REWRITE_RECOVERY_OUTPUT_FOLDER.resolve(),
                             DEFAULT_LEAN_FLIP_CONTROL_OUTPUT_FOLDER.resolve(), DEFAULT_SCREEN_OUTPUT_FOLDER.resolve(),
                             DEFAULT_REPLACEMENT_OUTPUT_FOLDER.resolve()}
     other_output_folders.discard(kind["default_output_folder"].resolve())
@@ -482,7 +503,9 @@ def choose_rewrite_shares_and_output_folder(arguments, shares: list[dict], rewri
                          f"(that holds another kind of share). Leave --output-folder out with {kind['flag']}, or name a new "
                          f"folder.")
     return ([dict(share, rewrite_kind=rewrite_kind, control_rewrite_strategy=getattr(arguments, "control_rewrite_strategy", None),
-                  maximum_attempts_per_slot=getattr(arguments, "maximum_attempts_per_slot", None)) for share in shares],
+                  maximum_attempts_per_slot=getattr(arguments, "maximum_attempts_per_slot", None),
+                  rewrite_calls_claude_config_folder=getattr(arguments, "rewrite_calls_claude_config_folder", None))
+             for share in shares],
             output_folder, kind["label"])
 
 
@@ -509,13 +532,16 @@ def prepare_rewrite_corpus_folder(share: dict, corpus_folder: Path, share_folder
 
 
 def rewrite_batch_command(rewrite_kind: str, corpus_folder: Path, unfinished_batch_folder: Path | None,
-                          control_rewrite_strategy: str | None = None, maximum_attempts_per_slot: int | None = None) -> list[str]:
+                          control_rewrite_strategy: str | None = None, maximum_attempts_per_slot: int | None = None,
+                          rewrite_calls_claude_config_folder: Path | None = None) -> list[str]:
     command = [sys.executable, str(rewrite_kind_settings(rewrite_kind)["batch_script"]), "--corpus-folder", str(corpus_folder)]
-    if control_rewrite_strategy and rewrite_kind == REWRITE_KIND_CONTROL:
+    if rewrite_calls_claude_config_folder and rewrite_kind in CONTROL_REWRITE_KINDS:
+        command += ["--rewrite-calls-claude-config-folder", str(rewrite_calls_claude_config_folder)]
+    if control_rewrite_strategy and rewrite_kind in CONTROL_REWRITE_KINDS:
         command += ["--rewrite-strategy", control_rewrite_strategy]
     if maximum_attempts_per_slot and rewrite_kind == REWRITE_KIND_REPLACEMENT:
         command += ["--maximum-attempts-per-slot", str(maximum_attempts_per_slot)]
-    if maximum_attempts_per_slot and rewrite_kind == REWRITE_KIND_CONTROL:
+    if maximum_attempts_per_slot and rewrite_kind in CONTROL_REWRITE_KINDS:
         command += ["--maximum-attempts-per-prompt", str(maximum_attempts_per_slot)]
     if unfinished_batch_folder is not None:
         command += ["--resume-batch-folder", str(unfinished_batch_folder)]
@@ -536,7 +562,8 @@ def run_rewrite_share(share: dict, output_folder: Path) -> int:
         action = f"resuming {relative_to_kit(unfinished)}" if unfinished else f"starting the batch of {share['prompt_count']} {kind.get('unit_name', 'prompts')}"
         print(f"[{datetime.now():%H:%M:%S}] {kind['display_name']} {number:03d}: {action}. Progress is reported about every "
               f"3 minutes.", flush=True)
-        return subprocess.call(rewrite_batch_command(share["rewrite_kind"], corpus_folder, unfinished, share.get("control_rewrite_strategy"), share.get("maximum_attempts_per_slot")), cwd=KIT_ROOT)
+        return subprocess.call(rewrite_batch_command(share["rewrite_kind"], corpus_folder, unfinished, share.get("control_rewrite_strategy"), share.get("maximum_attempts_per_slot"),
+                                                  share.get("rewrite_calls_claude_config_folder")), cwd=KIT_ROOT)
     finally:
         lock_path.unlink(missing_ok=True)
 
@@ -556,7 +583,8 @@ def print_rewrite_dry_run(share: dict, output_folder: Path) -> None:
         prepare_rewrite_corpus_folder(share, scratch_corpus)
         completed = subprocess.run(rewrite_batch_command(share["rewrite_kind"], scratch_corpus, None,
                                                           share.get("control_rewrite_strategy"),
-                                                          share.get("maximum_attempts_per_slot")) + ["--dry-run"],
+                                                          share.get("maximum_attempts_per_slot"),
+                                                          share.get("rewrite_calls_claude_config_folder")) + ["--dry-run"],
                                    cwd=KIT_ROOT, capture_output=True, text=True)
         text = remove_extended_length_prefixes_from_text(completed.stdout + completed.stderr)
         text = text.replace(str(scratch_corpus), str(path_without_extended_length_prefix(corpus_folder)))
@@ -756,6 +784,13 @@ def main(argv=None) -> int:
     parser.add_argument("--control-rewrite", action="store_true",
                         help=f"run control rewrite shares (from {CONTROL_REWRITE_SHARE_FOLDER.name}/) instead of spec shares; "
                              f"output goes to {DEFAULT_CONTROL_REWRITE_OUTPUT_FOLDER.name}/")
+    parser.add_argument("--control-rewrite-recovery", action="store_true",
+                        help=f"run control rewrite recovery shares (from {CONTROL_REWRITE_RECOVERY_SHARE_FOLDER.name}/: prompts whose "
+                             f"rewrite calls were refused, each with its own attempt cap); output goes to "
+                             f"{DEFAULT_CONTROL_REWRITE_RECOVERY_OUTPUT_FOLDER.name}/")
+    parser.add_argument("--rewrite-calls-claude-config-folder", type=Path, default=None,
+                        help="with --control-rewrite or --control-rewrite-recovery: the config folder (CLAUDE_CONFIG_DIR) of the "
+                             "Claude account that makes the rewrite calls; every other call uses this session's account")
     parser.add_argument("--control-rewrite-strategy", default=None,
                         help="with --control-rewrite: the batch script's --rewrite-strategy (default: the batch script's own)")
     parser.add_argument("--lean-flip", action="store_true",
@@ -781,15 +816,22 @@ def main(argv=None) -> int:
 
     share_numbers = parse_share_numbers(arguments.shares)
     chosen_kinds = [kind for kind, chosen in ((REWRITE_KIND_CONTROL, arguments.control_rewrite),
+                                              (REWRITE_KIND_CONTROL_RECOVERY, arguments.control_rewrite_recovery),
                                               (REWRITE_KIND_LEAN_FLIP, arguments.lean_flip),
                                               (REWRITE_KIND_LEAN_FLIP_CONTROL, arguments.lean_flip_control),
                                               (REWRITE_KIND_SCREEN, arguments.screen),
                                               (REWRITE_KIND_REPLACEMENT, arguments.replacement)) if chosen]
     if len(chosen_kinds) > 1:
-        raise SystemExit("--control-rewrite, --lean-flip, --lean-flip-control, --screen and --replacement cannot be combined: "
+        raise SystemExit("--control-rewrite, --control-rewrite-recovery, --lean-flip, --lean-flip-control, --screen and --replacement cannot be combined: "
                          "run one kind of share at a time.")
-    if arguments.maximum_attempts_per_slot is not None and not (arguments.replacement or arguments.control_rewrite):
-        raise SystemExit("--maximum-attempts-per-slot only applies with --replacement or --control-rewrite.")
+    if arguments.maximum_attempts_per_slot is not None and not (arguments.replacement or arguments.control_rewrite
+                                                                 or arguments.control_rewrite_recovery):
+        raise SystemExit("--maximum-attempts-per-slot only applies with --replacement, --control-rewrite or --control-rewrite-recovery.")
+    if arguments.rewrite_calls_claude_config_folder is not None:
+        if not (arguments.control_rewrite or arguments.control_rewrite_recovery):
+            raise SystemExit("--rewrite-calls-claude-config-folder only applies with --control-rewrite or --control-rewrite-recovery.")
+        if not arguments.rewrite_calls_claude_config_folder.is_dir():
+            raise SystemExit(f"--rewrite-calls-claude-config-folder {arguments.rewrite_calls_claude_config_folder} is not an existing folder.")
     rewrite_kind = chosen_kinds[0] if chosen_kinds else None
     if rewrite_kind:
         kind = rewrite_kind_settings(rewrite_kind)

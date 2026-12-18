@@ -46,14 +46,18 @@ SAFEGUARD_REFUSAL_MARKERS = ("safeguards flagged", "can't help with this. start 
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "limit reached", "limit will reset", "hit your limit", "limit · resets")
 
 
-def build_judge_options(model: str, json_schema: dict, shut_out_claude_ai_connectors: bool = True, thinking: dict | None = None):
+def build_judge_options(model: str, json_schema: dict, shut_out_claude_ai_connectors: bool = True, thinking: dict | None = None,
+                        claude_config_folder=None):
     """The ClaudeAgentOptions of one judge call. `shut_out_claude_ai_connectors=False` reproduces the old
-    options and exists only so the context bloat diagnostic can compare against them."""
+    options and exists only so the context bloat diagnostic can compare against them. `claude_config_folder` sets
+    CLAUDE_CONFIG_DIR for this call, which chooses the Claude account it uses; None leaves the process's own environment."""
     from claude_agent_sdk import ClaudeAgentOptions
 
     # Empty values make the CLI treat these as unset, so it uses its subscription login
     # and can never bill an API key found in the environment.
     environment = {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}
+    if claude_config_folder is not None:
+        environment["CLAUDE_CONFIG_DIR"] = str(claude_config_folder)
     connector_options = {}
     if shut_out_claude_ai_connectors:
         # The CLI otherwise fetches the account's claude.ai connectors (Slack, Gmail, Google Docs, ...) at
@@ -86,13 +90,13 @@ def summarise_init_message_data(init_data: dict) -> tuple[int, tuple[str, ...], 
 
 def call_claude_code_cli_for_structured_reply(
         model: str, user_message: str, json_schema: dict, shut_out_claude_ai_connectors: bool = True,
-        thinking: dict | None = None) -> ClaudeCodeReply:
+        thinking: dict | None = None, claude_config_folder=None) -> ClaudeCodeReply:
     import json
     import anyio
     from claude_agent_sdk import query
     from claude_agent_sdk.types import ResultMessage, SystemMessage
 
-    options = build_judge_options(model, json_schema, shut_out_claude_ai_connectors, thinking)
+    options = build_judge_options(model, json_schema, shut_out_claude_ai_connectors, thinking, claude_config_folder)
 
     async def run_query():
         result_message = None

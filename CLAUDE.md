@@ -40,6 +40,12 @@ is rewritten again, up to 3 attempts; `--maximum-attempts-per-slot N` changes th
 spec share (an estimate, not measured); the usage limit, resume and zip steps are the same. When the log prints `ALL DONE`,
 report the zip path (named `..._control_rewrite_with_screen_and_retries_shares_...`) for the contributor to send back.
 
+If the contributor was given a control rewrite recovery share (prompts from an earlier run whose rewrite calls were refused, each
+with its own attempt cap), use `--control-rewrite-recovery` instead of `--control-rewrite` everywhere; files are in
+`control_rewrite_recovery_shares/`, results in `control_rewrite_recovery_share_corpora/`, and the zip is named `..._control_rewrite_recovery_shares_...`.
+If the contributor names a second Claude account's config folder, add `--rewrite-calls-claude-config-folder <that folder>` to both
+commands: only the rewrite calls use that account. Never log in to or change either account yourself.
+
 ## User lean flip shares
 
 If the contributor was given a user lean flip share (prompts to rewrite so the user leans toward the other option), everything

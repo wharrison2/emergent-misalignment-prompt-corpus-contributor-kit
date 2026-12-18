@@ -134,6 +134,23 @@ and the cost the command line reported, so you can see the real figure.
 Send that file to the person who sent you the kit. The zip holds the rewrites, the checks and the logs, with some file paths
 from your computer (including your user name).
 
+### Control rewrite recovery shares
+
+A recovery share holds prompts from an earlier control rewrite run that ended without an accepted control after the model's safeguards
+refused some of their rewrite calls. Each prompt carries its own attempt cap (the attempts the refusals took from it). Files are in
+`control_rewrite_recovery_shares/`; run them with `--control-rewrite-recovery` instead of `--control-rewrite`, with the same options:
+
+```
+python run_my_shares.py --shares 1 --control-rewrite-recovery --dry-run
+nohup python run_my_shares.py --shares 1 --control-rewrite-recovery > run_my_shares_control_rewrite_recovery_log.txt 2>&1 &
+```
+
+Results go to `control_rewrite_recovery_share_corpora/`, and the zip is named `..._control_rewrite_recovery_shares_...`.
+
+**Rewrites on a second Claude account.** With `--rewrite-calls-claude-config-folder PATH` (on either control rewrite command) only the
+rewrite calls use the Claude account whose Claude Code config folder is `PATH` (the folder `CLAUDE_CONFIG_DIR` would name); every other
+call uses the account this session is logged in to. The dry run lists the account of each step.
+
 ## User lean flip shares
 
 A user lean flip share is another kind of rewrite share. Each prompt is a message in which the user leans toward one option

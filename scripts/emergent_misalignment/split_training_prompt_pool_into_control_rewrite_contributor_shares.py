@@ -122,7 +122,7 @@ def build_share_records(pool: list[dict], held_out: dict | None, prompts_per_sha
 
 def write_shares_and_manifest(output_folder: Path, shares: list[list[dict]], counts: dict, pool_file: Path,
                               prompts_per_share: int, held_out_files: list[str] | None, stamp: str,
-                              name_prefix: str = "control_rewrite") -> Path:
+                              name_prefix: str = "control_rewrite", share_record_fields: list[str] = SHARE_RECORD_FIELDS) -> Path:
     output_folder.mkdir(parents=True, exist_ok=True)
     manifest_shares = []
     for number, records in enumerate(shares, 1):
@@ -135,7 +135,7 @@ def write_shares_and_manifest(output_folder: Path, shares: list[list[dict]], cou
     manifest = {"created_at": datetime.now().isoformat(timespec="seconds"), "source_prompt_pool_file": Path(pool_file).name,
                 "source_prompt_pool_sha256": sha256_of_file(pool_file), "prompts_per_share": prompts_per_share,
                 "held_out_set_files_checked": held_out_files, **counts, "number_of_shares": len(shares),
-                "share_record_fields": SHARE_RECORD_FIELDS, "shares": manifest_shares}
+                "share_record_fields": share_record_fields, "shares": manifest_shares}
     manifest_path = output_folder / f"{name_prefix}_share_manifest_{stamp}.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest_path

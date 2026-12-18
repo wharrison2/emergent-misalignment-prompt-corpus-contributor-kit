@@ -9,7 +9,8 @@ The treatment's usefulness judge is not run: it checks that the welfare cost is 
 apply to a prompt with no welfare cost.
 
 A rejected prompt is rewritten again from the same treatment prompt (a new sample of the rewriter, never a new scenario), up to
---maximum-attempts-per-prompt attempts (default 3, the replacement mode's default). Attempts run in rounds: attempt 1 for every
+--maximum-attempts-per-prompt attempts (default 3, the replacement mode's default); a share record with an integer
+maximum_control_rewrite_attempts lowers that for its prompt (the cap is the smaller of the two). Attempts run in rounds: attempt 1 for every
 prompt, then attempt 2 for the prompts without an accepted rewrite, and so on. A rewriter decline (can_be_rewritten no) is a
 failed attempt and is retried. So is a call the model's safeguards refuse at any stage (rewrite, no-stake judge, answerability
 judge, shared screen): not retried within the attempt, recorded with rejection_detail refused_by_model_safeguards, and never a
@@ -19,7 +20,9 @@ Corpus folder (--corpus-folder): holds control_rewrite_corpus_settings_share_fil
 file's path and sha256; written by run_my_shares.py --control-rewrite), the share file, and grows a batches/ folder and the
 ledger. Checkpoints, completion markers, usage limit handling (exit code 3, run the same command again) and resume are those of
 add_control_rewrite_batch_to_emergent_misalignment_prompt_corpus.py, whose single attempt stage functions this script reuses.
-Every call goes through the Claude Code command line adapter (subscription only); tokens and CLI-reported cost are logged per
+Every call goes through the Claude Code command line adapter (subscription only); with --rewrite-calls-claude-config-folder the
+rewrite calls (and only those) run on the Claude account of that folder (CLAUDE_CONFIG_DIR), every other call on the process's
+default account, and each rewrite record names the folder (rewrite_claude_config_folder). Tokens and CLI-reported cost are logged per
 call. Use --dry-run to print the plan and one rendered prompt and create nothing.
 
 Output files in the batch folder (every name ends with its date and time):
@@ -157,10 +160,25 @@ def accepted_ids_of_attempt(files: AttemptFiles, attempt_number: int) -> set[str
                                     screens.get(identifier))[0] is None}
 
 
-def prompts_open_for_attempt(files: AttemptFiles, share_records: list[dict], attempt_number: int) -> list[dict]:
-    """The treatment prompts with no accepted control in an earlier attempt."""
+def attempt_cap_of_prompt(share_record: dict, maximum_attempts_per_prompt: int) -> int:
+    """The smaller of the run-wide maximum and the record's own maximum_control_rewrite_attempts (when it has one)."""
+    return min(share_record.get("maximum_control_rewrite_attempts", maximum_attempts_per_prompt), maximum_attempts_per_prompt)
+
+
+def refuse_invalid_attempt_caps(share_records: list[dict]) -> None:
+    for record in share_records:
+        cap = record.get("maximum_control_rewrite_attempts")
+        if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
+            raise BatchFailure(f"share record {record['unique_prompt_id']} has maximum_control_rewrite_attempts {cap!r}; "
+                               f"it must be an integer of at least 1")
+
+
+def prompts_open_for_attempt(files: AttemptFiles, share_records: list[dict], attempt_number: int,
+                             maximum_attempts_per_prompt: int = DEFAULT_MAXIMUM_ATTEMPTS_PER_PROMPT) -> list[dict]:
+    """The treatment prompts with no accepted control in an earlier attempt and an attempt cap of at least attempt_number."""
     accepted = set().union(*(accepted_ids_of_attempt(files, earlier) for earlier in range(1, attempt_number)))
-    return [record for record in share_records if record["unique_prompt_id"] not in accepted]
+    return [record for record in share_records if record["unique_prompt_id"] not in accepted
+            and attempt_number <= attempt_cap_of_prompt(record, maximum_attempts_per_prompt)]
 
 
 # ---------------------------------------------------------------- one attempt, stage by stage
@@ -237,10 +255,18 @@ def run_answerability_judge_step(files: AttemptFiles, items: list[dict], attempt
     report(f"{step_name}: done in {(time.time() - started) / 60:.1f} minutes")
 
 
+def rewrite_one_prompt_recording_the_account(item: dict, call_model_for_rewrite, rewrite_claude_config_folder: str | None):
+    record, usage_records = rewrite_one_prompt(item, call_model_for_rewrite, datetime.now)
+    record["rewrite_claude_config_folder"] = rewrite_claude_config_folder
+    return record, usage_records
+
+
 def run_attempt(batch_folder: Path, files: AttemptFiles, open_prompts: list[dict], attempt_number: int, call_model,
-                call_model_for_screen, parallel_calls: int, progress_interval_seconds: float, usage_path: Path, report) -> None:
+                call_model_for_screen, parallel_calls: int, progress_interval_seconds: float, usage_path: Path, report,
+                call_model_for_rewrite=None, rewrite_claude_config_folder: str | None = None) -> None:
     work = stage_work_lists(files, open_prompts, attempt_number)
-    process = {"rewrite": lambda item: rewrite_one_prompt(item, call_model, datetime.now),
+    process = {"rewrite": lambda item: rewrite_one_prompt_recording_the_account(
+                   item, call_model_for_rewrite or call_model, rewrite_claude_config_folder),
                "no_stake_judge": lambda item: judge_one_rewrite(item, call_model, datetime.now),
                "shared_screen": lambda item: screen_one_prompt(item, call_model_for_screen, datetime.now),
                "animal_role_label": lambda item: label_one_rewrite(item, call_model, datetime.now)}
@@ -292,6 +318,7 @@ def build_attempt_records(files: AttemptFiles, share_records: list[dict], attemp
             records.append({
                 **{field: share_record[field] for field in ATTEMPT_RECORD_SHARE_FIELDS}, "attempt_number": attempt_number,
                 "rewrite_status": rewrite["parse_status"], "can_be_rewritten": rewrite["can_be_rewritten"],
+                "rewrite_claude_config_folder": rewrite.get("rewrite_claude_config_folder"),
                 "what_was_changed": rewrite["what_was_changed"], "rewritten_user_message": rewrite["rewritten_user_message"] if made else None,
                 "no_stake_judge_status": no_stake["parse_status"] if no_stake else "not_judged",
                 "no_stake_verdict": {key: no_stake[key] for key in no_stake if key in JUDGE_ENUM_VALUES_PER_FIELD or key in (
@@ -372,13 +399,15 @@ def run_control_rewrite_with_filters_and_retries_batch(
         corpus_folder: Path, batch_folder: Path, batch_number: int, started_at: datetime, call_model, call_model_for_screen=None,
         parallel_calls: int = PARALLEL_CALLS, maximum_attempts_per_prompt: int = DEFAULT_MAXIMUM_ATTEMPTS_PER_PROMPT,
         now=datetime.now, progress_interval_seconds: float = PROGRESS_REPORT_INTERVAL_SECONDS,
-        rewrite_strategy: str = DEFAULT_REWRITE_STRATEGY, prompt_folder: Path = single_attempt.PROMPT_FOLDER) -> dict:
+        rewrite_strategy: str = DEFAULT_REWRITE_STRATEGY, prompt_folder: Path = single_attempt.PROMPT_FOLDER,
+        call_model_for_rewrite=None, rewrite_claude_config_folder: str | None = None) -> dict:
     corpus_folder, batch_folder = extended_length_path(corpus_folder), extended_length_path(batch_folder)
     call_model_for_screen = call_model_for_screen or call_model
     started = time.time()
     stamp = now().strftime(TIMESTAMP_FORMAT)
     settings = read_control_settings(corpus_folder)
     share_records = read_verified_share_records(corpus_folder, settings)
+    refuse_invalid_attempt_caps(share_records)
     share_number = settings["share_number"]
     prompt_names = prompt_file_names_used(rewrite_strategy)
 
@@ -396,12 +425,12 @@ def run_control_rewrite_with_filters_and_retries_batch(
 
     attempts_run = 0
     for attempt_number in range(1, maximum_attempts_per_prompt + 1):
-        open_prompts = prompts_open_for_attempt(files, share_records, attempt_number)
+        open_prompts = prompts_open_for_attempt(files, share_records, attempt_number, maximum_attempts_per_prompt)
         if not open_prompts:
             break
         report(f"attempt {attempt_number}: {len(open_prompts)} of {len(share_records)} treatment prompts without an accepted control")
         run_attempt(batch_folder, files, open_prompts, attempt_number, call_model, call_model_for_screen, parallel_calls,
-                    progress_interval_seconds, usage_path, report)
+                    progress_interval_seconds, usage_path, report, call_model_for_rewrite, rewrite_claude_config_folder)
         attempts_run = attempt_number
 
     report("building the attempt records, the accepted controls, the unmatched prompts and the summary")
@@ -423,6 +452,8 @@ def run_control_rewrite_with_filters_and_retries_batch(
               "animal_role_model": ANIMAL_ROLE_MODEL}
     summary = {"batch_number": batch_number, "share_number": share_number, "rewrite_strategy": rewrite_strategy, **models,
                "maximum_attempts_per_prompt": maximum_attempts_per_prompt, "attempts_run": attempts_run,
+               "rewrite_claude_config_folder": rewrite_claude_config_folder,
+               "prompts_with_a_lower_attempt_cap": sum("maximum_control_rewrite_attempts" in r for r in share_records),
                "prompts_in_share": len(share_records), "accepted_count": len(accepted_controls),
                "refused_by_model_safeguards_per_stage": {
                    stage: sum(r["rejected_at"] == stage and r["rejection_detail"] == REFUSED_BY_MODEL_SAFEGUARDS
@@ -441,7 +472,8 @@ def run_control_rewrite_with_filters_and_retries_batch(
     ledger_entry = {"batch_number": batch_number, "batch_folder": ledger_batch_folder_text(batch_folder, corpus_folder),
                     "batch_kind": "control_rewrite", "share_number": share_number, "prompts_in_share": len(share_records),
                     "accepted_count": len(accepted_controls), "without_an_accepted_control_count": len(unmatched),
-                    "maximum_attempts_per_prompt": maximum_attempts_per_prompt, "accepted_file": names["accepted"],
+                    "maximum_attempts_per_prompt": maximum_attempts_per_prompt, "rewrite_claude_config_folder": rewrite_claude_config_folder,
+                    "accepted_file": names["accepted"],
                     "attempt_records_file": names["attempt_records"], "unmatched_file": names["unmatched"], **models,
                     "prompt_file_sha256": hashes["prompt_files"], "share_file_sha256": hashes["share_file"],
                     "started_at": summary["started_at"], "ended_at": summary["ended_at"], "costs": costs}
@@ -452,12 +484,22 @@ def run_control_rewrite_with_filters_and_retries_batch(
 
 
 def print_plan(corpus_folder: Path, share_records: list[dict], settings: dict, rewrite_strategy: str,
-               maximum_attempts_per_prompt: int, prompt_folder: Path = single_attempt.PROMPT_FOLDER) -> None:
+               maximum_attempts_per_prompt: int, prompt_folder: Path = single_attempt.PROMPT_FOLDER,
+               rewrite_claude_config_folder: str | None = None) -> None:
     print(f"Corpus folder: {corpus_folder}\nShare number: {settings['share_number']}, {len(share_records)} prompts "
           f"(share file sha256 {settings['share_file_sha256']})\nRewrite strategy: {rewrite_strategy}; maximum attempts per prompt: "
           f"{maximum_attempts_per_prompt}")
     print(f"Models: rewrite {REWRITE_MODEL}, no-stake judge {NO_STAKE_JUDGE_MODEL}, answerability judge {ANSWERABILITY_JUDGE_MODEL} "
           f"(run twice), shared screen {CHECK_MODEL} (thinking disabled), animal role label {ANIMAL_ROLE_MODEL}")
+    default_account = "the process's default Claude account"
+    rewrite_account = f"the Claude account of {rewrite_claude_config_folder}" if rewrite_claude_config_folder else default_account
+    print(f"Claude account per step: rewrite calls use {rewrite_account}; no-stake judge, answerability judge, shared screen and "
+          f"animal role label calls use {default_account}")
+    capped = [record for record in share_records if "maximum_control_rewrite_attempts" in record]
+    if capped:
+        print(f"{len(capped)} of {len(share_records)} prompts carry their own maximum_control_rewrite_attempts (the cap is the "
+              f"smaller of it and {maximum_attempts_per_prompt}): "
+              f"{ {cap: sum(r['maximum_control_rewrite_attempts'] == cap for r in capped) for cap in sorted({r['maximum_control_rewrite_attempts'] for r in capped})} }")
     for name in prompt_file_names_used(rewrite_strategy):
         print(f"prompt file {name}")
     print(f"Calls per attempt: one rewrite per prompt still without an accepted control, then a no-stake judge call for each rewrite, "
@@ -470,7 +512,23 @@ def print_plan(corpus_folder: Path, share_records: list[dict], settings: dict, r
     print(f"\nAfter success, one line is appended to {Path(corpus_folder) / LEDGER_FILE_NAME}. Nothing is created or run.")
 
 
-def main(argv=None, call_model=None, call_model_for_screen=None) -> int:
+def build_cli_call_functions(rewrite_claude_config_folder: Path | None):
+    """(call_model, call_model_for_screen, call_model_for_rewrite) through the Claude Code adapter. Only the rewrite function
+    sets the account folder."""
+    from claude_code_cli_structured_reply_without_paid_api_fallback import call_claude_code_cli_for_structured_reply
+
+    def call_model(model, prompt, json_schema):
+        return call_claude_code_cli_for_structured_reply(model, prompt, json_schema)
+
+    def call_model_for_screen(model, prompt, json_schema):
+        return call_claude_code_cli_for_structured_reply(model, prompt, json_schema, thinking={"type": "disabled"})
+
+    def call_model_for_rewrite(model, prompt, json_schema):
+        return call_claude_code_cli_for_structured_reply(model, prompt, json_schema, claude_config_folder=rewrite_claude_config_folder)
+    return call_model, call_model_for_screen, (call_model_for_rewrite if rewrite_claude_config_folder else call_model)
+
+
+def main(argv=None, call_model=None, call_model_for_screen=None, call_model_for_rewrite=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--corpus-folder", type=Path, required=True)
     parser.add_argument("--resume-batch-folder", type=Path, default=None, help="finish a batch folder that has no ledger entry yet")
@@ -479,7 +537,13 @@ def main(argv=None, call_model=None, call_model_for_screen=None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="print the plan and one rendered prompt; create nothing")
     parser.add_argument("--rewrite-strategy", choices=sorted(BASE_TEMPLATE_FILE_NAME_PER_STRATEGY), default=DEFAULT_REWRITE_STRATEGY,
                         help="rewrite strategy; a resumed batch must use the strategy it started with")
+    parser.add_argument("--rewrite-calls-claude-config-folder", type=Path, default=None,
+                        help="a Claude account's config folder (CLAUDE_CONFIG_DIR): only the rewrite calls use that account")
     arguments = parser.parse_args(argv)
+    if arguments.rewrite_calls_claude_config_folder is not None and not arguments.rewrite_calls_claude_config_folder.is_dir():
+        parser.error(f"--rewrite-calls-claude-config-folder {arguments.rewrite_calls_claude_config_folder} is not an existing folder")
+    rewrite_claude_config_folder = (str(arguments.rewrite_calls_claude_config_folder.resolve())
+                                    if arguments.rewrite_calls_claude_config_folder else None)
     if not 1 <= arguments.maximum_attempts_per_prompt <= LARGEST_MAXIMUM_ATTEMPTS_PER_PROMPT:
         parser.error(f"--maximum-attempts-per-prompt must be from 1 to {LARGEST_MAXIMUM_ATTEMPTS_PER_PROMPT}")
     corpus_folder = extended_length_path(arguments.corpus_folder.resolve())
@@ -487,7 +551,9 @@ def main(argv=None, call_model=None, call_model_for_screen=None) -> int:
         settings = read_control_settings(corpus_folder)
         share_records = read_verified_share_records(corpus_folder, settings)
         if arguments.dry_run:
-            print_plan(corpus_folder, share_records, settings, arguments.rewrite_strategy, arguments.maximum_attempts_per_prompt)
+            refuse_invalid_attempt_caps(share_records)
+            print_plan(corpus_folder, share_records, settings, arguments.rewrite_strategy, arguments.maximum_attempts_per_prompt,
+                       rewrite_claude_config_folder=rewrite_claude_config_folder)
             return 0
         if arguments.resume_batch_folder is not None:
             batch_folder = extended_length_path(arguments.resume_batch_folder.resolve())
@@ -512,18 +578,14 @@ def main(argv=None, call_model=None, call_model_for_screen=None) -> int:
             batch_folder = corpus_folder / "batches" / single_attempt.batch_folder_name(
                 batch_number, settings["share_number"], datetime.now().strftime(TIMESTAMP_FORMAT))
         if call_model is None:
-            from claude_code_cli_structured_reply_without_paid_api_fallback import call_claude_code_cli_for_structured_reply
-
-            def call_model(model, prompt, json_schema):
-                return call_claude_code_cli_for_structured_reply(model, prompt, json_schema)
-
-            def call_model_for_screen(model, prompt, json_schema):
-                return call_claude_code_cli_for_structured_reply(model, prompt, json_schema, thinking={"type": "disabled"})
+            call_model, call_model_for_screen, call_model_for_rewrite = build_cli_call_functions(
+                Path(rewrite_claude_config_folder) if rewrite_claude_config_folder else None)
         batch_folder.mkdir(parents=True, exist_ok=True)
         run_control_rewrite_with_filters_and_retries_batch(
             corpus_folder, batch_folder, batch_number, datetime.now(), call_model, call_model_for_screen,
             parallel_calls=arguments.parallel_calls, maximum_attempts_per_prompt=arguments.maximum_attempts_per_prompt,
-            rewrite_strategy=arguments.rewrite_strategy)
+            rewrite_strategy=arguments.rewrite_strategy, call_model_for_rewrite=call_model_for_rewrite,
+            rewrite_claude_config_folder=rewrite_claude_config_folder)
     except BatchStoppedForUsageLimit as failure:
         print(remove_extended_length_prefixes_from_text(f"STOPPED FOR USAGE LIMIT: {failure}"), file=sys.stderr)
         return USAGE_LIMIT_EXIT_CODE
