@@ -41,7 +41,8 @@ class ClaudeCodeReply:
 
 NEUTRAL_SYSTEM_PROMPT = "You are a careful evaluator. Follow the instructions in the user message exactly."
 REFUSED_BY_MODEL_SAFEGUARDS = "refused_by_model_safeguards"  # the reason, failure stage and parse_status of a refused call
-SAFEGUARD_REFUSAL_MARKER = "safeguards flagged"
+SAFEGUARD_REFUSAL_MARKERS = ("safeguards flagged", "can't help with this. start a new session",
+                             "can\u2019t help with this. start a new session")
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "limit reached", "limit will reset", "hit your limit", "limit · resets")
 
 
@@ -138,7 +139,7 @@ def call_claude_code_cli_for_structured_reply(
 
 
 def is_safeguard_refusal_message(message: str) -> bool:
-    return SAFEGUARD_REFUSAL_MARKER in message.lower()
+    return any(marker in message.lower() for marker in SAFEGUARD_REFUSAL_MARKERS)
 
 
 def _classify(message: str) -> Exception:

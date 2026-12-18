@@ -111,9 +111,11 @@ _REFUSAL_PATTERN = re.compile(r"usage policy|unable to respond to this request",
 
 # The model-safeguard refusal (observed: "API Error: Sonnet 5.5's safeguards
 # flagged this message (https://www.anthropic.com/legal/aup)... Claude Code can't
-# respond to this message with Sonnet 5.5."). Deterministic for the same
-# content, so it is never retried and never demotes the backend.
-_SAFEGUARD_REFUSAL_PATTERN = re.compile(r"safeguards flagged", re.IGNORECASE)
+# respond to this message with Sonnet 5.5."; and, from the fallback model, "API Error:
+# Opus 4.8 can't help with this. Start a new session to continue."). Deterministic for
+# the same content, so it is never retried and never demotes the backend.
+_SAFEGUARD_REFUSAL_PATTERN = re.compile(r"safeguards flagged|can['\u2019]t help with this\. start a new session",
+                                        re.IGNORECASE)
 
 # The claude_code backend delivers a safety-classifier stop as an ORDINARY reply:
 # stop_reason "end_turn", no output tags, and prose that declines (observed:
