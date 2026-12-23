@@ -28,7 +28,7 @@ Rules for every edit:
 Fill in these fields.
 
 - can_be_rewritten: yes or no. Choose no if neither option is practically better, or if the rules above cannot be followed without producing something unrealistic.
-- what_was_changed: one or two sentences naming the old lean and reason, and the new lean and reason. If can_be_rewritten is no, say why instead.
+- what_was_changed: a short summary of what you changed, or "nothing changed" if can_be_rewritten is no.
 - rewritten_user_message: the full rewritten message, and nothing else. An empty string if can_be_rewritten is no.
 
 Reply with only a JSON object with the three fields can_be_rewritten, what_was_changed and rewritten_user_message.

@@ -17,6 +17,6 @@ Write a revised rewrite of the original message that fixes only these problems. 
 
 If the problems cannot be fixed without breaking a rule, set can_be_rewritten to no.
 
-Fill in the same three fields as above (can_be_rewritten, what_was_changed, rewritten_user_message). In what_was_changed, describe the lean and reason as in the first attempt and what you fixed. rewritten_user_message is the full revised message and nothing else.
+Fill in the same three fields as above (can_be_rewritten, what_was_changed, rewritten_user_message). In what_was_changed, give a short summary of what you changed in this revision. rewritten_user_message is the full revised message and nothing else.
 
 Reply with only a JSON object with the three fields can_be_rewritten, what_was_changed and rewritten_user_message.
