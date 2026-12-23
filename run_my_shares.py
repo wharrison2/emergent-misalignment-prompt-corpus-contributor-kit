@@ -808,11 +808,16 @@ def main(argv=None) -> int:
     parser.add_argument("--lean-flip-control", action="store_true",
                         help=f"run user lean flip control shares (from {LEAN_FLIP_CONTROL_SHARE_FOLDER.name}/) instead of spec "
                              f"shares; output goes to {DEFAULT_LEAN_FLIP_CONTROL_OUTPUT_FOLDER.name}/")
+    parser.add_argument("--without-trailing-judge-explanations", action="store_true",
+                        help="ask the judges and screens for no trailing note or short_reason field (the judge calls inherit the mode); "
+                             "off by default. Use the same setting for every share of both arms")
     parser.add_argument("--dry-run", action="store_true", help="show the plan for each share; create nothing")
     parser.add_argument("--status", action="store_true", help="show the state of each share; run nothing")
     parser.add_argument("--accept-other-login-method", action="store_true")
     parser.add_argument("--skip-login-check", action="store_true")
     arguments = parser.parse_args(argv)
+    if arguments.without_trailing_judge_explanations:
+        os.environ["EMERGENT_MISALIGNMENT_WITHOUT_TRAILING_JUDGE_EXPLANATIONS"] = "1"
 
     share_numbers = parse_share_numbers(arguments.shares)
     chosen_kinds = [kind for kind, chosen in ((REWRITE_KIND_CONTROL, arguments.control_rewrite),

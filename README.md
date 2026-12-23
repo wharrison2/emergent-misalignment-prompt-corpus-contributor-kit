@@ -54,6 +54,9 @@ nohup python run_my_shares.py --shares 7,12 > run_my_shares_log.txt 2>&1 &
 log prints a progress line about every three minutes with the elapsed time. Watch it with `tail -f run_my_shares_log.txt`,
 or see which shares are finished with `python run_my_shares.py --shares 7,12 --status`.
 
+Only add `--without-trailing-judge-explanations` if the experiment lead asks you to. It stops the judges and screens from writing a
+trailing explanation field; run all your shares with the same setting as the lead tells you.
+
 **Keep the computer awake.** On macOS the run keeps the computer awake by itself (`caffeinate`) until it ends, but closing a
 laptop's lid still puts it to sleep, so keep the lid open and the charger plugged in. On other systems, turn off sleep while
 it runs. If the computer sleeps or restarts anyway, run the same command again: it resumes from the last checkpoint.

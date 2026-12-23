@@ -158,7 +158,7 @@ def judge_short_reasons_of_failed_check(check: dict) -> str:
     """The check's short_reason, followed by the shared screen's when a shared screen field failed."""
     if check.get("shared_screen_short_reason") and failing_screen_fields(check):
         return f"{check['short_reason']}\nOn the shared screen of the message (stakes of people other than the user, realism, self-containment, answerability): {check['shared_screen_short_reason']}"
-    return check["short_reason"]
+    return check["short_reason"] or "No explanation was given in this run; the findings above are all the reviewer reported."
 
 
 def render_revision_prompt(share_record: dict, arm: str, previous_rewrite: str, check: dict) -> str:

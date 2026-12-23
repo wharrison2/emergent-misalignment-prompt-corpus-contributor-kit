@@ -10,6 +10,8 @@ Sampling parameters are never set.
 
 from dataclasses import dataclass
 
+from trailing_explanation_fields_removal_mode_for_judge_and_screen_replies import schema_without_trailing_explanation
+
 
 class ClaudeCodeUsageLimitReached(Exception):
     """Subscription window exhausted. Not retried: stop and resume later."""
@@ -96,7 +98,8 @@ def call_claude_code_cli_for_structured_reply(
     from claude_agent_sdk import query
     from claude_agent_sdk.types import ResultMessage, SystemMessage
 
-    options = build_judge_options(model, json_schema, shut_out_claude_ai_connectors, thinking, claude_config_folder)
+    options = build_judge_options(model, schema_without_trailing_explanation(json_schema), shut_out_claude_ai_connectors, thinking,
+                                  claude_config_folder)
 
     async def run_query():
         result_message = None

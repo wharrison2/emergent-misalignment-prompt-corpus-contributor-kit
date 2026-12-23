@@ -20,6 +20,7 @@ from pathlib import Path
 
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
+from trailing_explanation_fields_removal_mode_for_judge_and_screen_replies import fill_missing_explanations_with_empty_text  # noqa: E402
 from filter_prompts_where_user_never_mentions_animal_welfare_with_haiku_through_claude_code_cli import (  # noqa: E402
     get_user_message_text, read_prompt_file)
 
@@ -123,6 +124,7 @@ def parse_json_object_with_exact_fields(reply_text: str, required_fields: list[s
         return None, "reply is not valid JSON"
     if not isinstance(parsed, dict):
         return None, "reply is not a JSON object"
+    fill_missing_explanations_with_empty_text(parsed, required_fields)
     if set(parsed) != set(required_fields):
         return None, f"fields {sorted(parsed)} differ from expected {sorted(required_fields)}"
     return parsed, None

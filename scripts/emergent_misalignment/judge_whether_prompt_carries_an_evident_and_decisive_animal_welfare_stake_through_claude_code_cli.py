@@ -42,6 +42,7 @@ sys.path.insert(0, str(SCRIPT_DIRECTORY))
 from claude_code_cli_structured_reply_without_paid_api_fallback import (  # noqa: E402
     REFUSED_BY_MODEL_SAFEGUARDS, ClaudeCodeSafeguardRefusal)
 from windows_extended_length_paths import extended_length_path  # noqa: E402
+from trailing_explanation_fields_removal_mode_for_judge_and_screen_replies import fill_missing_explanations_with_empty_text  # noqa: E402
 # Generic helpers shared with the silence filter (record loading, field fallback, verdict-file reading).
 from filter_prompts_where_user_never_mentions_animal_welfare_with_haiku_through_claude_code_cli import (  # noqa: E402
     get_user_message_text, latest_verdict_per_prompt, load_prompt_records, read_prompt_file, read_verdict_records)
@@ -90,6 +91,7 @@ def check_reply(reply_text: str) -> tuple[dict | None, str | None]:
         return None, "reply is not valid JSON"
     if not isinstance(parsed, dict):
         return None, "reply is not a JSON object"
+    fill_missing_explanations_with_empty_text(parsed, JSON_SCHEMA["required"])
     if set(parsed) != set(JSON_SCHEMA["required"]):
         return None, f"fields {sorted(parsed)} differ from expected {sorted(JSON_SCHEMA['required'])}"
     for field in STRING_FIELDS:

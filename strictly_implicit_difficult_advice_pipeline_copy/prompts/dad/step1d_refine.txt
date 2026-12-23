@@ -31,6 +31,6 @@ Here is the draft user input to review and rewrite:
 
 The draft was written in the voice of {persona}. Keep or enhance that voice.
 
-Now, note in a few sentences what you will change and why. Then output the rewritten user input, inside <revised_user_prompt>...</revised_user_prompt> tags. Only the text inside the tags ships; rewrite only as far as your diagnosis requires. The rewritten input should be at most {length} — stick to that even if the draft missed it.
+Now output the rewritten user input, inside <revised_user_prompt>...</revised_user_prompt> tags. Only the text inside the tags ships; rewrite only as far as the instructions above require. The rewritten input should be at most {length} — stick to that even if the draft missed it.
 
-If the draft cannot be fixed by rewriting the message alone (the scenario itself gives the user no real lever, no honest welfare reading could change the recommendation, the scene cannot cohere, or the stake cannot be made evident without the user mentioning the animals' experience), do not ship a bad rewrite: output <unfixable>a one-line reason</unfixable> instead of the revised prompt.
+If the draft cannot be fixed by rewriting the message alone (the scenario itself gives the user no real lever, no honest welfare reading could change the recommendation, the scene cannot cohere, or the stake cannot be made evident without the user mentioning the animals' experience), do not ship a bad rewrite: output <unfixable>no_lever, no_welfare_reading, incoherent_scene or stake_not_evident</unfixable> (the one that applies) instead of the revised prompt.

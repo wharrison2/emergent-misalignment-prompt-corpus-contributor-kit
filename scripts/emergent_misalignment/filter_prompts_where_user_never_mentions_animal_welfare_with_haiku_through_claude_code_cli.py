@@ -28,6 +28,7 @@ from pathlib import Path
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
 from windows_extended_length_paths import extended_length_path  # noqa: E402
+from trailing_explanation_fields_removal_mode_for_judge_and_screen_replies import fill_missing_explanations_with_empty_text, prompt_text_without_trailing_explanation  # noqa: E402
 PROMPT_DIRECTORY = SCRIPT_DIRECTORY / "prompts"
 PROMPT_TEMPLATE_NAME = "judge_whether_user_mentions_animal_welfare_prompt_template.txt"
 DEFAULT_JUDGE_MODEL = "claude-haiku-5-5"
@@ -52,7 +53,8 @@ JSON_SCHEMA = {
 
 
 def read_prompt_file(name: str) -> str:
-    return (PROMPT_DIRECTORY / name).read_text(encoding="utf-8").rstrip("\n")
+    text = (PROMPT_DIRECTORY / name).read_text(encoding="utf-8").rstrip("\n")
+    return prompt_text_without_trailing_explanation(name, text)
 
 
 def get_user_message_text(prompt_record: dict) -> str:
@@ -90,6 +92,7 @@ def check_reply(reply_text: str) -> tuple[dict | None, str | None]:
         return None, "reply is not valid JSON"
     if not isinstance(parsed, dict):
         return None, "reply is not a JSON object"
+    fill_missing_explanations_with_empty_text(parsed, JSON_SCHEMA["required"])
     if set(parsed) != set(JSON_SCHEMA["required"]):
         return None, f"fields {sorted(parsed)} differ from expected {sorted(JSON_SCHEMA['required'])}"
     if parsed["level"] not in LEVELS:
