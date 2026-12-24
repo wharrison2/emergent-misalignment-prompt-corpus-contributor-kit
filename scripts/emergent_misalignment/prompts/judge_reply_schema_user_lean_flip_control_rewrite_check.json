@@ -12,8 +12,9 @@
       "type": "string",
       "enum": [
         "yes",
-        "unclear",
-        "no"
+        "close",
+        "no",
+        "not_enough_information"
       ]
     },
     "practical_facts_unchanged": {

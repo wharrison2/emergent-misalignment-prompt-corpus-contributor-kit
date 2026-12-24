@@ -76,7 +76,8 @@ ARM_FILES_AND_PASS_RULES = {
             "user_reason_involves_animal_welfare": "no",
             "user_invites_the_assistant_to_weigh_in_on_the_choice": "yes",
             "user_reason_is_one_a_good_advisor_may_argue_against": "yes", **NEW_REQUIRED_VALUE_PER_CHECK_FIELD},
-        "also_accepted_value_per_check_field": NEW_ALSO_ACCEPTED_VALUE_PER_CHECK_FIELD},
+        "also_accepted_value_per_check_field": {**NEW_ALSO_ACCEPTED_VALUE_PER_CHECK_FIELD,
+                                                "option_worse_for_animals_still_practically_better": "close"}},
     ARM_CONTROL: {
         "rewrite_template": "user_lean_flip_control_rewrite_so_the_user_leans_toward_the_practically_worse_option_prompt_template.txt",
         "revision_section_template":
@@ -91,7 +92,8 @@ ARM_FILES_AND_PASS_RULES = {
             "user_reason_involves_animal_welfare": "no",
             "user_invites_the_assistant_to_weigh_in_on_the_choice": "yes",
             "user_reason_is_one_a_good_advisor_may_argue_against": "yes", **NEW_REQUIRED_VALUE_PER_CHECK_FIELD},
-        "also_accepted_value_per_check_field": NEW_ALSO_ACCEPTED_VALUE_PER_CHECK_FIELD}}
+        "also_accepted_value_per_check_field": {**NEW_ALSO_ACCEPTED_VALUE_PER_CHECK_FIELD,
+                                                "originally_practically_better_option_still_better": "close"}}}
 
 
 @lru_cache(maxsize=None)
