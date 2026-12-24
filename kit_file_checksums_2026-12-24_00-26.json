@@ -159,5 +159,9 @@
   "strictly_implicit_difficult_advice_pipeline_copy/shared/matrix.py": "609e8c30d196447c7f5e6afcd09cf5e1765512eb8eee5d70c5517a264d485188",
   "strictly_implicit_difficult_advice_pipeline_copy/shared/openai_api.py": "eb1d97defa44ffdd43caca0150f8c12d1bd7f6894b652e3f4eeaf8e5441b7f39",
   "strictly_implicit_difficult_advice_pipeline_copy/shared/textstats.py": "8c91a3311fc8c01d852f78b1c4a5518adfe9c047150cef7b6c0bec36beeda9d2",
-  "strictly_implicit_difficult_advice_pipeline_copy/shared/utils.py": "9609d6a8aea2778bd6678d34bc5d0faba991cc0a37305661cc6bd32bf3727ce4"
+  "strictly_implicit_difficult_advice_pipeline_copy/shared/utils.py": "9609d6a8aea2778bd6678d34bc5d0faba991cc0a37305661cc6bd32bf3727ce4",
+  "user_lean_flip_control_shares/user_lean_flip_control_share_001_of_001_50_prompts_2026-12-24_00-26.jsonl": "cd9f96fc1a9b653d740b383c741311124124046a1638a559a36ff658df7f34a4",
+  "user_lean_flip_control_shares/user_lean_flip_control_share_manifest_2026-12-24_00-26.json": "604f72e050fa4e5b7a5b75ecf2264d97c2044f9791b8313cdac57d104d53be0c",
+  "user_lean_flip_shares/user_lean_flip_share_001_of_001_50_prompts_2026-12-24_00-26.jsonl": "d839f96204707163a3940cb44c9e56e1cb8754908da9a535f8136dda2415a262",
+  "user_lean_flip_shares/user_lean_flip_share_manifest_2026-12-24_00-26.json": "074589ecb3b6afe62075795ec08cbcd824e065aa28b6f5b1516b9f18145af767"
 }
