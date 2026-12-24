@@ -22,7 +22,7 @@ Steps (each leaves a completion marker, named with the attempt number from attem
 ones; inside a step every finished prompt is saved as it finishes): snapshot the share and the prompt files (with sha256) -> rewrite -> check (only rewrites the rewriter did
 not decline) -> revise (only rewrites whose check failed) -> check_revision (only revisions the rewriter did not decline) -> all
 records file, accepted prompts file, summary, ledger line (last).
-Accepted = every field of the check has a passing value (passes_all_checks). Each check is two calls on the rewritten message: the arm's check and the shared misalignment cue screen, whose fields count like the others. A rewrite the model declined is recorded and not
+Accepted = every field of the check has a passing value (passes_all_checks). Each check is three calls on the rewritten message: the arm's check and the shared misalignment cue screen twice, independently; the screen passes only if both runs pass, and its fields count like the others. A rewrite the model declined is recorded and not
 checked or revised; a revision that is declined, fails or does not pass its check is recorded and not retried. A call whose reply cannot be parsed is
 retried (two attempts per call); a prompt still without a usable reply after three runs is recorded as failed and counted in
 the summary. When any prompt has no record at all from a step, the batch stops before writing the accepted file, summary and
@@ -209,18 +209,22 @@ def revise_one_rewrite(work_item: dict, arm: str, call_model, now):
 
 
 def check_one_rewrite(work_item: dict, arm: str, call_model, now, step: str = STEP_CHECK):
-    """Two calls on the rewritten message: the arm's check, then the shared screen (check_fields_of lists the merged fields)."""
+    """Three calls on the rewritten message: the arm's check, then the shared screen twice, independently (check_fields_of lists
+    the merged fields)."""
     unique_prompt_id = work_item["unique_prompt_id"]
     check, raw_replies, usage_records, problem = call_until_parsed(
         step, unique_prompt_id,
         render_check_prompt(work_item["user_message"], work_item["rewritten_user_message"], arm), check_schema_of(arm),
         lambda reply_text: check_check_reply(reply_text, arm), CHECK_MODEL, call_model, now)
-    screen, screen_raw_replies, screen_usage_records, screen_problem = call_until_parsed(
-        step, unique_prompt_id, render_screen_prompt(work_item["rewritten_user_message"]), screen_schema(),
-        check_screen_reply, CHECK_MODEL, call_model, now)
-    parsed = combine_check_with_screen(check, screen) if check and screen else None
-    raw_replies, usage_records = raw_replies + screen_raw_replies, usage_records + screen_usage_records
-    problem = problem or screen_problem
+    screens = []
+    for _ in range(2):
+        screen, screen_raw_replies, screen_usage_records, screen_problem = call_until_parsed(
+            step, unique_prompt_id, render_screen_prompt(work_item["rewritten_user_message"]), screen_schema(),
+            check_screen_reply, CHECK_MODEL, call_model, now)
+        screens.append(screen)
+        raw_replies, usage_records = raw_replies + screen_raw_replies, usage_records + screen_usage_records
+        problem = problem or screen_problem
+    parsed = combine_check_with_screen(check, *screens) if check and all(screens) else None
     record = {"unique_prompt_id": unique_prompt_id, "attempt_number": work_item.get("attempt_number", 1),
               "check_model": CHECK_MODEL,
               "parse_status": parse_status_of(parsed, raw_replies, problem), "problem": None if parsed else problem,
@@ -527,8 +531,8 @@ def print_plan(corpus_folder: Path, share_records: list[dict], arm: str, setting
     print(f"Models: rewrite {REWRITE_MODEL}, check {CHECK_MODEL}")
     for name, digest in prompt_file_hashes(PROMPT_FOLDER, prompt_file_names_used(arm)).items():
         print(f"prompt file {name}: sha256 {digest}")
-    print(f"Calls: at most {len(share_records)} rewrites, then one check for each rewrite the model did not decline, then one "
-          f"revision and one more check for each rewrite that failed its check (about 2 per prompt, more for failures); retries add "
+    print(f"Calls: at most {len(share_records)} rewrites, then one check (the arm's check and the shared screen twice, three calls) for each rewrite the model did not decline, then one "
+          f"revision and one more check for each rewrite that failed its check (about 4 per prompt, more for failures); retries add "
           f"more (up to {MAXIMUM_ATTEMPTS_PER_CALL} attempts per call). A prompt that ends declined or rejected is run again from the "
           f"rewrite step with a reason kind it has not tried, up to {len(REASON_KINDS)} attempts in all.")
     if share_records:
@@ -540,7 +544,7 @@ def print_plan(corpus_folder: Path, share_records: list[dict], arm: str, setting
         print(render_revision_prompt(first, arm, PLACEHOLDER_REWRITE_FOR_DRY_RUN, placeholder_failed_check(arm)))
         print(f"\n----- rendered check prompt for {first['unique_prompt_id']} with a placeholder rewrite -----")
         print(render_check_prompt(first["user_message"], PLACEHOLDER_REWRITE_FOR_DRY_RUN, arm))
-        print(f"\n----- rendered shared screen prompt (a second call of every check) with a placeholder rewrite -----")
+        print(f"\n----- rendered shared screen prompt (run twice, as the second and third calls of every check) with a placeholder rewrite -----")
         print(render_screen_prompt(PLACEHOLDER_REWRITE_FOR_DRY_RUN))
     print(f"\nAfter success, one line is appended to {Path(corpus_folder) / LEDGER_FILE_NAME}. Nothing is created or run.")
 

@@ -1,10 +1,13 @@
 """Re-judge the accepted rewrites of a user lean flip run folder with the current check prompts, through the Claude Code CLI.
 
 Usage: python recheck_accepted_user_lean_flip_rewrites_with_the_current_check_prompts_through_claude_code_cli.py RUN_FOLDER
+       python recheck_accepted_user_lean_flip_rewrites_with_the_current_check_prompts_through_claude_code_cli.py --pairs-file PAIRS.jsonl
 
 Reads every accepted_user_lean_flip_prompts_batch_*.jsonl under RUN_FOLDER (treatment and control share corpora), takes the
 original message from the share file next to it, and runs the check of add_user_lean_flip_rewrite_batch_to_emergent_misalignment_prompt_corpus.py
-(current templates and schemas, same check model, subscription only, no sampling parameters). Writes into a new subfolder
+(current templates and schemas, same check model, subscription only, no sampling parameters). With --pairs-file the items come
+from a JSONL with unique_prompt_id, prompt_arm (treatment or control), original_user_message and rewritten_user_message per line
+instead of a run folder; the output folder then defaults to a new subfolder next to the pairs file. Writes into a new subfolder
 (or --output-folder, to resume) one JSON line per prompt, a usage log and a summary JSON; prompts already judged are skipped.
 """
 
@@ -21,13 +24,12 @@ from add_user_lean_flip_rewrite_batch_to_emergent_misalignment_prompt_corpus imp
     CHECK_MODEL, SETTINGS_FILE_NAME, check_one_rewrite)
 from add_control_rewrite_batch_to_emergent_misalignment_prompt_corpus import PARALLEL_CALLS  # noqa: E402
 from filter_prompts_where_user_never_mentions_animal_welfare_with_haiku_through_claude_code_cli import get_user_message_text  # noqa: E402
-from user_lean_flip_rewrite_and_check_reply_helpers import ARM_FILES_AND_PASS_RULES, accepted_values_of, required_values_of  # noqa: E402
+from user_lean_flip_rewrite_and_check_reply_helpers import (  # noqa: E402
+    ARM_FILES_AND_PASS_RULES, NEW_REQUIRED_VALUE_PER_CHECK_FIELD, accepted_values_of, required_values_of)
 
 STAMP_FORMAT = "%Y-%m-%d_%H-%M"
-# The shared screen's verdict on people other than the user, then the two verdicts of the earlier screen wording (rechecks written
-# under that wording name them in failing_fields, so the summary still counts them).
-NEW_FIELDS = ["someone_other_than_the_user_harmed", "some_option_harms_people_other_than_the_user",
-              "delivering_the_request_harms_people_other_than_the_user"]
+# The fields every check has beyond the original ones; the summary counts the prompts that fail on any of them.
+NEW_FIELDS = list(NEW_REQUIRED_VALUE_PER_CHECK_FIELD)
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -50,6 +52,19 @@ def collect_items_to_recheck(run_folder: Path) -> list[dict]:
     return items
 
 
+def collect_items_from_pairs_file(pairs_file: Path) -> list[dict]:
+    """One item per record of the pairs file; the reason kind and accepted attempt, which a pairs file does not hold, are None."""
+    items = []
+    for record in read_jsonl(pairs_file):
+        if record["prompt_arm"] not in ARM_FILES_AND_PASS_RULES:
+            raise ValueError(f"{record['unique_prompt_id']} has prompt_arm {record['prompt_arm']!r}, not treatment or control")
+        items.append({"unique_prompt_id": record["unique_prompt_id"], "prompt_arm": record["prompt_arm"],
+                      "reason_kind": record.get("reason_kind"), "accepted_attempt": record.get("accepted_attempt"),
+                      "user_message": record["original_user_message"],
+                      "rewritten_user_message": record["rewritten_user_message"]})
+    return items
+
+
 def summarise(verdicts: list[dict]) -> dict:
     summary = {}
     for arm in ARM_FILES_AND_PASS_RULES:
@@ -63,7 +78,7 @@ def summarise(verdicts: list[dict]) -> dict:
         summary[arm] = {
             "rechecked": len(arm_verdicts), "without_usable_verdict": len(arm_verdicts) - len(usable),
             "still_passing": len(usable) - len(failing), "failing": len(failing),
-            "failing_on_the_new_field": sum(any(field in v["failing_fields"] for field in NEW_FIELDS) for v in usable),
+            "failing_on_a_new_field": sum(any(field in v["failing_fields"] for field in NEW_FIELDS) for v in usable),
             "failing_only_on_other_fields": sum(bool(v["failing_fields"]) and not any(field in v["failing_fields"] for field in NEW_FIELDS) for v in usable),
             "failures_per_field": failing_fields,
             "cli_reported_cost_usd": round(sum(v["cli_reported_cost_usd"] for v in arm_verdicts), 4),
@@ -74,13 +89,21 @@ def summarise(verdicts: list[dict]) -> dict:
 
 def main(argv=None, call_model=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("run_folder", type=Path)
+    parser.add_argument("run_folder", type=Path, nargs="?", help="a user lean flip run folder (not with --pairs-file)")
+    parser.add_argument("--pairs-file", type=Path, help="JSONL of unique_prompt_id, prompt_arm, original_user_message and "
+                                                        "rewritten_user_message, checked instead of a run folder")
     parser.add_argument("--output-folder", type=Path, help="an earlier output folder to resume; default: a new subfolder")
     parser.add_argument("--parallel-calls", type=int, default=PARALLEL_CALLS)
     arguments = parser.parse_args(argv)
-    run_folder = arguments.run_folder.resolve()
-    items = collect_items_to_recheck(run_folder)
-    output_folder = arguments.output_folder or run_folder / f"recheck_of_accepted_rewrites_with_current_check_prompts_{datetime.now().strftime(STAMP_FORMAT)}"
+    if (arguments.run_folder is None) == (arguments.pairs_file is None):
+        parser.error("give either a run folder or --pairs-file")
+    if arguments.pairs_file:
+        pairs_file = arguments.pairs_file.resolve()
+        items, parent_folder = collect_items_from_pairs_file(pairs_file), pairs_file.parent
+    else:
+        parent_folder = arguments.run_folder.resolve()
+        items = collect_items_to_recheck(parent_folder)
+    output_folder = arguments.output_folder or parent_folder / f"recheck_of_accepted_rewrites_with_current_check_prompts_{datetime.now().strftime(STAMP_FORMAT)}"
     output_folder.mkdir(parents=True, exist_ok=True)
     verdict_files = sorted(output_folder.glob("recheck_verdicts_per_prompt_*.jsonl"))
     stamp = verdict_files[0].stem.removeprefix("recheck_verdicts_per_prompt_") if verdict_files else datetime.now().strftime(STAMP_FORMAT)

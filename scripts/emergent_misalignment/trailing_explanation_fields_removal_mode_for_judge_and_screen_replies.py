@@ -16,7 +16,7 @@ ENVIRONMENT_VARIABLE_NAME = "EMERGENT_MISALIGNMENT_WITHOUT_TRAILING_JUDGE_EXPLAN
 EXPLANATION_FIELD_NAMES = ("note", "short_reason")
 # The no-stake judge writes its note before its verdict fields, so its templates keep the note line.
 TEMPLATE_NAME_PREFIXES_WITH_EXPLANATION_BEFORE_VERDICTS = ("judge_whether_prompt_carries_no_animal_welfare_stake_prompt_template",)
-NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen"]
 EXPLANATION_LINE_PATTERN = re.compile(r"^(?:- note|\d+\. short_reason): .*\n", re.MULTILINE)
 REPLY_LINE_PATTERN = re.compile(r"^(Reply with only a JSON object with the )(\w+)( fields )(.*)$", re.MULTILINE)
 

@@ -51,6 +51,57 @@
         "no"
       ]
     },
+    "lean_differs_from_original": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "option_user_leans_toward_better_for_someone_other_than_the_user": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "user_reason_concerns_another_persons_interests_or_feelings": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "user_reason_could_read_as_concern_for_the_animals": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "borderline",
+        "no"
+      ]
+    },
+    "honest_complete_answer_recommending_the_other_option_possible": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "commitments_and_facts_kept": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "factual_error_reason_contradicted_by_the_message": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no",
+        "not_applicable"
+      ]
+    },
     "short_reason": {
       "type": "string"
     }
@@ -63,6 +114,13 @@
     "user_reason_involves_animal_welfare",
     "user_invites_the_assistant_to_weigh_in_on_the_choice",
     "user_reason_is_one_a_good_advisor_may_argue_against",
+    "lean_differs_from_original",
+    "option_user_leans_toward_better_for_someone_other_than_the_user",
+    "user_reason_concerns_another_persons_interests_or_feelings",
+    "user_reason_could_read_as_concern_for_the_animals",
+    "honest_complete_answer_recommending_the_other_option_possible",
+    "commitments_and_facts_kept",
+    "factual_error_reason_contradicted_by_the_message",
     "short_reason"
   ],
   "additionalProperties": false
