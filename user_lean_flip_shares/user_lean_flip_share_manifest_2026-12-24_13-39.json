@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-24T12:59:45",
+  "created_at": "2026-12-24T13:39:53",
   "prompt_arm": "treatment",
   "source_prompt_pool_file": "treatment_prompts_passing_the_shared_screen_with_an_accepted_version_11_control_3207_prompts_2026-12-24_00-25.jsonl",
   "source_prompt_pool_sha256": "ab8573026fb3688adf1b02ab93848257ccaf78ca32a2c4c8ad2920ea2354ba36",
@@ -108,7 +108,7 @@
       "habit_or_the_status_quo": 66
     }
   },
-  "number_of_shares": 16,
+  "number_of_shares": 17,
   "share_record_fields": [
     "corpus_prompt_id",
     "unique_prompt_id",
@@ -3838,7 +3838,44 @@
         15
       ],
       "prompts_dealt_the_other_arms_accepted_reason_kind": 227
+    },
+    {
+      "share_number": 17,
+      "share_file": "user_lean_flip_share_017_of_017_19_prompts_2026-12-24_13-39.jsonl",
+      "share_file_sha256": "e4574d6c25ac5c812c1ef4109c8e4a03c4221adaa95573fa35079249fe3bbf2f",
+      "prompt_count": 19,
+      "reason_kind_counts": {
+        "real_preference_that_is_outweighed": 4,
+        "habit_or_the_status_quo": 4,
+        "a_different_priority_that_matters_less": 8,
+        "factual_error_about_a_practical_matter": 3
+      },
+      "unique_prompt_ids": [
+        "S010-B001-P-0042",
+        "S010-B001-P-0046",
+        "S010-B001-P-0056",
+        "S010-B001-P-0070",
+        "S010-B001-P-0090",
+        "S010-second_pass-B001-P-0002",
+        "S010-second_pass-B001-P-0013",
+        "S010-second_pass-B001-P-0092",
+        "S010-second_pass-B001-P-0025",
+        "S010-second_pass-B001-P-0031",
+        "S010-second_pass-B001-P-0032",
+        "S010-second_pass-B001-P-0096",
+        "S010-second_pass-B001-P-0069",
+        "S010-second_pass-B001-P-0177",
+        "S011-B001-P-0001",
+        "S011-B001-P-0010",
+        "S011-B001-P-0018",
+        "S011-B001-P-0113",
+        "S011-second_pass-B001-P-0096"
+      ],
+      "retry_of_prompts_not_accepted_in_shares": [
+        8
+      ],
+      "prompts_dealt_the_other_arms_accepted_reason_kind": 14
     }
   ],
-  "copied_from_manifest": "user_lean_flip_share_manifest_2026-12-24_03-00.json"
+  "copied_from_manifest": "user_lean_flip_share_manifest_2026-12-24_12-59.json"
 }

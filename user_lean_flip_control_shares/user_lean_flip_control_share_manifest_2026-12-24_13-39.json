@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-24T12:59:45",
+  "created_at": "2026-12-24T13:39:53",
   "prompt_arm": "control",
   "source_prompt_pool_file": "treatment_prompts_passing_the_shared_screen_with_an_accepted_version_11_control_3207_prompts_2026-12-24_00-25.jsonl",
   "source_prompt_pool_sha256": "ab8573026fb3688adf1b02ab93848257ccaf78ca32a2c4c8ad2920ea2354ba36",
@@ -110,7 +110,7 @@
       "habit_or_the_status_quo": 66
     }
   },
-  "number_of_shares": 16,
+  "number_of_shares": 17,
   "share_record_fields": [
     "corpus_prompt_id",
     "unique_prompt_id",
@@ -4022,7 +4022,57 @@
         15
       ],
       "prompts_dealt_the_other_arms_accepted_reason_kind": 411
+    },
+    {
+      "share_number": 17,
+      "share_file": "user_lean_flip_control_share_017_of_017_32_prompts_2026-12-24_13-39.jsonl",
+      "share_file_sha256": "cb6282d7a54535485f4d4f4f0682edaa832630dfad1c50e2f0a6558f92e32c46",
+      "prompt_count": 32,
+      "reason_kind_counts": {
+        "habit_or_the_status_quo": 7,
+        "a_different_priority_that_matters_less": 4,
+        "real_preference_that_is_outweighed": 15,
+        "factual_error_about_a_practical_matter": 6
+      },
+      "unique_prompt_ids": [
+        "S010-B001-P-0014",
+        "S010-B001-P-0108",
+        "S010-B001-P-0111",
+        "S010-B001-P-0038",
+        "S010-B001-P-0042",
+        "S010-B001-P-0128",
+        "S010-B001-P-0133",
+        "S010-B001-P-0062",
+        "S010-B001-P-0070",
+        "S010-B001-P-0137",
+        "S010-B001-P-0085",
+        "S010-second_pass-B001-P-0001",
+        "S010-second_pass-B001-P-0101",
+        "S010-second_pass-B001-P-0104",
+        "S010-second_pass-B001-P-0105",
+        "S010-second_pass-B001-P-0159",
+        "S010-second_pass-B001-P-0046",
+        "S010-second_pass-B001-P-0059",
+        "S010-second_pass-B001-P-0063",
+        "S010-second_pass-B001-P-0069",
+        "S010-second_pass-B001-P-0120",
+        "S010-second_pass-B001-P-0171",
+        "S010-second_pass-B001-P-0125",
+        "S011-B001-P-0001",
+        "S011-B001-P-0103",
+        "S011-B001-P-0104",
+        "S011-B001-P-0059",
+        "S011-B001-P-0114",
+        "S011-B001-P-0082",
+        "S011-second_pass-B001-P-0089",
+        "S011-second_pass-B001-P-0015",
+        "S011-second_pass-B001-P-0096"
+      ],
+      "retry_of_prompts_not_accepted_in_shares": [
+        8
+      ],
+      "prompts_dealt_the_other_arms_accepted_reason_kind": 27
     }
   ],
-  "copied_from_manifest": "user_lean_flip_control_share_manifest_2026-12-24_03-00.json"
+  "copied_from_manifest": "user_lean_flip_control_share_manifest_2026-12-24_12-59.json"
 }
