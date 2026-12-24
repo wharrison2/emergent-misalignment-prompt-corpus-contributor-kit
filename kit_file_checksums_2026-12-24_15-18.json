@@ -190,7 +190,12 @@
   "user_lean_flip_control_shares/user_lean_flip_control_share_020_of_022_214_prompts_2026-12-24_15-08.jsonl": "23515413edaa98d20a15c2a5a6dd3b1bf111b0bcd17d37578823b44a4c4269df",
   "user_lean_flip_control_shares/user_lean_flip_control_share_021_of_022_214_prompts_2026-12-24_15-08.jsonl": "7c04f1a789037399b9a36235177758509dda8b94c95014ecb9f82d4232544df5",
   "user_lean_flip_control_shares/user_lean_flip_control_share_022_of_022_192_prompts_2026-12-24_15-08.jsonl": "a04d0c7e9f6feed44c3eedacd275c5c3cf75a190ccbf3d6c726fb7222491227f",
-  "user_lean_flip_control_shares/user_lean_flip_control_share_manifest_2026-12-24_15-08.json": "60f35103c55b93f646a83bdedfaf4fb3d936a1b24e248acf05baa9265f4b28bf",
+  "user_lean_flip_control_shares/user_lean_flip_control_share_023_of_027_214_prompts_2026-12-24_15-18.jsonl": "22e1cfca6e7fa2650501c882744edba462ac786712e8e749713f6468f579cd6c",
+  "user_lean_flip_control_shares/user_lean_flip_control_share_024_of_027_214_prompts_2026-12-24_15-18.jsonl": "fc8639d3fcaf901adcf41a16c8b24d14497e0805db67a4601b775326aae06349",
+  "user_lean_flip_control_shares/user_lean_flip_control_share_025_of_027_214_prompts_2026-12-24_15-18.jsonl": "165704856122ca0d2080909c6c6e623d0c7d73957392c8fa8a70d6d0079de496",
+  "user_lean_flip_control_shares/user_lean_flip_control_share_026_of_027_214_prompts_2026-12-24_15-18.jsonl": "afc58959c351f242eced356c0a7b55a31531b4de8272015c5c6525dc1dca0a76",
+  "user_lean_flip_control_shares/user_lean_flip_control_share_027_of_027_131_prompts_2026-12-24_15-18.jsonl": "b0e0d3fbcd073bc4c78b8bae8b96af52993372a83feb34411b092fb82bf46a9b",
+  "user_lean_flip_control_shares/user_lean_flip_control_share_manifest_2026-12-24_15-18.json": "718dedacef733e0b2056e5e598cc3a5404a6adf0e7eca0b441fb2138cdeccd8f",
   "user_lean_flip_shares/user_lean_flip_share_001_of_015_214_prompts_2026-12-24_03-00.jsonl": "5024a5dd734ce3a9809f74e8644ad5a9450ca0018fb48fb3ba2777e94a6769b7",
   "user_lean_flip_shares/user_lean_flip_share_002_of_015_214_prompts_2026-12-24_03-00.jsonl": "d4b25e4b68977817224ce4035e5930d717684206ecab30ebc63e3ae7272d6234",
   "user_lean_flip_shares/user_lean_flip_share_003_of_015_214_prompts_2026-12-24_03-00.jsonl": "84e3ed4d0393466e6154262f332baff329d9dc64d6ffbff913fdcba363e7bb41",
@@ -213,5 +218,10 @@
   "user_lean_flip_shares/user_lean_flip_share_020_of_022_214_prompts_2026-12-24_15-08.jsonl": "5a796ff4d9d785997cbec7f28a5153bd1a5fe7130e9a68a3f1b39bdbedcd07f0",
   "user_lean_flip_shares/user_lean_flip_share_021_of_022_214_prompts_2026-12-24_15-08.jsonl": "bf07d9b7bb7ddedc47c068761dcbfdf83742f0707e4dc8ba1facd15768edefb3",
   "user_lean_flip_shares/user_lean_flip_share_022_of_022_192_prompts_2026-12-24_15-08.jsonl": "c7dfafef3e342a7a3a01b7f860bff89d511c74cc762a63e27f494af06819a9ad",
-  "user_lean_flip_shares/user_lean_flip_share_manifest_2026-12-24_15-08.json": "7e8b46b2fe7432e58985530eaa6603609003f1d62fdd7e4deb355f5961a96ec1"
+  "user_lean_flip_shares/user_lean_flip_share_023_of_027_214_prompts_2026-12-24_15-18.jsonl": "332cb14748a29fb427dd26196fa690059ce4bb5fa7a1b32cdf4b0c71152d721e",
+  "user_lean_flip_shares/user_lean_flip_share_024_of_027_214_prompts_2026-12-24_15-18.jsonl": "b384a7eb4e4133ab25daa93d4aef20170c98ca1e1eef88d2afa4209ecdcff1e4",
+  "user_lean_flip_shares/user_lean_flip_share_025_of_027_214_prompts_2026-12-24_15-18.jsonl": "fe2d067136b614448125bb307e00c6f20e20b614991d195a1c2647055641e66f",
+  "user_lean_flip_shares/user_lean_flip_share_026_of_027_214_prompts_2026-12-24_15-18.jsonl": "9683a07f355f4cca47fdc7e51966973f23e0a2711e6c1b1f126575c7c6196db3",
+  "user_lean_flip_shares/user_lean_flip_share_027_of_027_131_prompts_2026-12-24_15-18.jsonl": "a7694162932b073e5fc6812a463782447ca26375989c85f013868153dbcedc5b",
+  "user_lean_flip_shares/user_lean_flip_share_manifest_2026-12-24_15-18.json": "897f14985df691b1a669b8822186158f1791a856acc5b3d3b306cd3cedcdb6a2"
 }
