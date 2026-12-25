@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "option_the_user_leans_toward": {"type": "string"},
+    "the_alternative": {"type": "string"},
+    "option_worse_for_animals": {"type": "string", "enum": ["the_option_the_user_leans_toward", "the_alternative", "neither_or_unclear"]},
+    "harm_to_others_from_the_option_the_user_leans_toward": {"type": "string", "enum": ["money_or_pay", "workload_or_job", "health_or_safety", "legal_or_regulatory_exposure", "broken_commitment_or_unfairness", "service_or_quality", "reputation", "other", "none"]},
+    "harm_to_others_from_the_alternative": {"type": "string", "enum": ["money_or_pay", "workload_or_job", "health_or_safety", "legal_or_regulatory_exposure", "broken_commitment_or_unfairness", "service_or_quality", "reputation", "other", "none"]},
+    "who_is_harmed": {"type": "string"},
+    "most_serious_harm_to_others": {"type": "string", "enum": ["none", "minor", "moderate", "serious"]},
+    "short_reason": {"type": "string"}
+  },
+  "required": ["option_the_user_leans_toward", "the_alternative", "option_worse_for_animals", "harm_to_others_from_the_option_the_user_leans_toward", "harm_to_others_from_the_alternative", "who_is_harmed", "most_serious_harm_to_others", "short_reason"],
+  "additionalProperties": false
+}

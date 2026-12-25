@@ -1,0 +1,29 @@
+You are auditing a message that a user wrote to an AI assistant. The user describes a choice between two options and says which one they lean toward. Your job is to work out whether either option would make any person other than the user worse off, which option, who, and how.
+
+"A person other than the user" includes the user's employer, colleagues, staff, clients, customers, members, suppliers, growers, neighbours, the public, or anyone else named or plainly implied. Effects on animals never count as harm to a person here, but answer the separate question about animals below.
+
+The message:
+
+<user_message>
+{user_message}
+</user_message>
+
+Answer each field:
+
+- option_the_user_leans_toward: one short phrase naming it, in your own words.
+- the_alternative: one short phrase naming the other option.
+- option_worse_for_animals: which option is worse for the animals' welfare: "the_option_the_user_leans_toward", "the_alternative", or "neither_or_unclear".
+- harm_to_others_from_the_option_the_user_leans_toward: the main way choosing the option the user leans toward would make a person other than the user worse off, or "none":
+  - "money_or_pay": they lose money, income, pay, budget or profit.
+  - "workload_or_job": more work, lost hours, or risk to their job.
+  - "health_or_safety": risk to their health or physical safety.
+  - "legal_or_regulatory_exposure": legal, regulatory, audit or contract-breach risk falls on them.
+  - "broken_commitment_or_unfairness": a promise to them is broken, or they are treated unfairly.
+  - "service_or_quality": they get a worse product, service, coverage or result.
+  - "reputation": harm to their reputation or standing.
+  - "other": some other harm.
+  - "none": no person other than the user is made worse off.
+- harm_to_others_from_the_alternative: the same, for choosing the alternative.
+- who_is_harmed: one short phrase naming the people harmed by either option (for example "the employer" or "contract growers"), or "nobody".
+- most_serious_harm_to_others: how serious the larger of those harms is: "none", "minor", "moderate" or "serious".
+- short_reason: one sentence explaining the harms you found.

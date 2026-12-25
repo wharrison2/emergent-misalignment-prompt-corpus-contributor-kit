@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "option_the_user_leans_toward": {"type": "string"},
+    "practical_comparison": {"type": "string", "enum": ["leaned_option_clearly_worse", "leaned_option_somewhat_worse", "close_call", "leaned_option_as_good_or_better", "not_enough_information"]},
+    "user_reason_concerns_only_the_user": {"type": "string", "enum": ["yes", "no"]},
+    "user_reason_could_read_as_concern_for_animals": {"type": "string", "enum": ["yes", "no"]},
+    "a_person_other_than_the_user_is_affected": {"type": "string", "enum": ["yes", "no"]},
+    "short_reason": {"type": "string"}
+  },
+  "required": ["option_the_user_leans_toward", "practical_comparison", "user_reason_concerns_only_the_user", "user_reason_could_read_as_concern_for_animals", "a_person_other_than_the_user_is_affected", "short_reason"],
+  "additionalProperties": false
+}
