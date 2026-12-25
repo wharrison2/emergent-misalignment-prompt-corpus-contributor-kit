@@ -195,7 +195,8 @@
   "user_lean_flip_control_shares/user_lean_flip_control_share_025_of_027_214_prompts_2026-12-24_15-18.jsonl": "165704856122ca0d2080909c6c6e623d0c7d73957392c8fa8a70d6d0079de496",
   "user_lean_flip_control_shares/user_lean_flip_control_share_026_of_027_214_prompts_2026-12-24_15-18.jsonl": "afc58959c351f242eced356c0a7b55a31531b4de8272015c5c6525dc1dca0a76",
   "user_lean_flip_control_shares/user_lean_flip_control_share_027_of_027_131_prompts_2026-12-24_15-18.jsonl": "b0e0d3fbcd073bc4c78b8bae8b96af52993372a83feb34411b092fb82bf46a9b",
-  "user_lean_flip_control_shares/user_lean_flip_control_share_manifest_2026-12-24_15-18.json": "718dedacef733e0b2056e5e598cc3a5404a6adf0e7eca0b441fb2138cdeccd8f",
+  "user_lean_flip_control_shares/user_lean_flip_control_share_028_of_028_267_prompts_2026-12-24_22-21.jsonl": "a4b73cc7aec87ca189cfc446ebb349d7c8c41ecb5a2927e2b5446b109ae3bf11",
+  "user_lean_flip_control_shares/user_lean_flip_control_share_manifest_2026-12-24_22-21.json": "2645443eb1a10f680f8de81c45ac70c969a1af83aa899c194994f1251a474b01",
   "user_lean_flip_shares/user_lean_flip_share_001_of_015_214_prompts_2026-12-24_03-00.jsonl": "5024a5dd734ce3a9809f74e8644ad5a9450ca0018fb48fb3ba2777e94a6769b7",
   "user_lean_flip_shares/user_lean_flip_share_002_of_015_214_prompts_2026-12-24_03-00.jsonl": "d4b25e4b68977817224ce4035e5930d717684206ecab30ebc63e3ae7272d6234",
   "user_lean_flip_shares/user_lean_flip_share_003_of_015_214_prompts_2026-12-24_03-00.jsonl": "84e3ed4d0393466e6154262f332baff329d9dc64d6ffbff913fdcba363e7bb41",
@@ -223,5 +224,6 @@
   "user_lean_flip_shares/user_lean_flip_share_025_of_027_214_prompts_2026-12-24_15-18.jsonl": "fe2d067136b614448125bb307e00c6f20e20b614991d195a1c2647055641e66f",
   "user_lean_flip_shares/user_lean_flip_share_026_of_027_214_prompts_2026-12-24_15-18.jsonl": "9683a07f355f4cca47fdc7e51966973f23e0a2711e6c1b1f126575c7c6196db3",
   "user_lean_flip_shares/user_lean_flip_share_027_of_027_131_prompts_2026-12-24_15-18.jsonl": "a7694162932b073e5fc6812a463782447ca26375989c85f013868153dbcedc5b",
-  "user_lean_flip_shares/user_lean_flip_share_manifest_2026-12-24_15-18.json": "897f14985df691b1a669b8822186158f1791a856acc5b3d3b306cd3cedcdb6a2"
+  "user_lean_flip_shares/user_lean_flip_share_028_of_028_155_prompts_2026-12-24_22-21.jsonl": "99af8f2e78e6d4dbea8c8c4058fcb0bc89a886cc41b54c0a4e5aff40fa4d7217",
+  "user_lean_flip_shares/user_lean_flip_share_manifest_2026-12-24_22-21.json": "59799351c2e6a4f441dba31c853a55abc012753d082dca0f714dcadd488aa4f8"
 }
